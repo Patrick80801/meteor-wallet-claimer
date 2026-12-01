@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Matches the adaptive icon background as Android 12+ draws it in its 160dp splash disc. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="oval">
+    <gradient
+        android:centerColor="#FF0E1120"
+        android:centerX="0.5"
+        android:centerY="0.41"
+        android:endColor="#FF0A0C16"
+        android:gradientRadius="80dp"
+        android:startColor="#FF151A2E"
+        android:type="radial" />
+</shape>

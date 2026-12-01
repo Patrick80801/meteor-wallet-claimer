@@ -1,0 +1,501 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none';" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Harvest Moon</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <link rel="preload" href="/fonts/hanken-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/instrument-serif-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/instrument-serif-latin-400-italic.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/styles.css" />
+</head>
+<body data-tab="wallets">
+    <svg class="svg-defs" width="0" height="0" aria-hidden="true" focusable="false">
+        <defs>
+            <linearGradient id="gArcMoon" x1="0" y1="1" x2="1" y2="0">
+                <stop offset="0" stop-color="#7f90ff" />
+                <stop offset="0.55" stop-color="#b9c5ff" />
+                <stop offset="1" stop-color="#ffffff" />
+            </linearGradient>
+            <linearGradient id="gArcReady" x1="0" y1="1" x2="1" y2="0">
+                <stop offset="0" stop-color="#15c48f" />
+                <stop offset="0.55" stop-color="#5ee9b0" />
+                <stop offset="1" stop-color="#e9fff4" />
+            </linearGradient>
+            <linearGradient id="gBarMoon" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#dfe5ff" />
+                <stop offset="1" stop-color="#7f90ff" stop-opacity="0.55" />
+            </linearGradient>
+            <linearGradient id="gAreaMoon" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#8b9bff" stop-opacity="0.38" />
+                <stop offset="1" stop-color="#8b9bff" stop-opacity="0" />
+            </linearGradient>
+            <linearGradient id="gMarkRing" x1="1" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#fff6e8" />
+                <stop offset="0.45" stop-color="#ffb768" />
+                <stop offset="1" stop-color="#ff7a1a" />
+            </linearGradient>
+            <radialGradient id="gMarkCorona" cx="0.58" cy="0.42" r="0.55">
+                <stop offset="0.5" stop-color="#ffb768" stop-opacity="0" />
+                <stop offset="0.68" stop-color="#ffb768" stop-opacity="0.42" />
+                <stop offset="1" stop-color="#ff7a1a" stop-opacity="0" />
+            </radialGradient>
+        </defs>
+
+        <symbol id="eclipse-mark" viewBox="0 0 40 40">
+            <circle cx="20" cy="20" r="19" fill="url(#gMarkCorona)" />
+            <circle cx="20" cy="20" r="11.5" fill="none" stroke="url(#gMarkRing)" stroke-width="2" />
+            <circle cx="18.4" cy="21.6" r="11" fill="#06070d" />
+            <path d="M14.64 31.94A11 11 0 0 1 8.06 17.84" fill="none" stroke="#b9c5ff" stroke-opacity="0.6" stroke-width="1" stroke-linecap="round" />
+            <circle cx="23.93" cy="9.19" r="3.6" fill="#ffffff" fill-opacity="0.18" />
+            <path d="M23.93 4.9 24.5 8.62 28.2 9.19 24.5 9.76 23.93 13.5 23.36 9.76 19.66 9.19 23.36 8.62Z" fill="#ffffff" />
+            <circle cx="23.93" cy="9.19" r="1.5" fill="#ffffff" />
+        </symbol>
+
+        <symbol id="i-moon" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12.5 3a8.5 8.5 0 1 0 7.1 13A7 7 0 0 1 12.1 9.2 7 7 0 0 1 16 3.1 8.6 8.6 0 0 0 12.5 3Z" /></symbol>
+        <symbol id="i-sync" viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" /><path d="M16 16h5v5" /></symbol>
+        <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></symbol>
+        <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8Z" /></symbol>
+        <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3.5 2" /></symbol>
+        <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" /></symbol>
+        <symbol id="i-shield-check" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" /><path d="m9 12 2 2 4-4" /></symbol>
+        <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2.5" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></symbol>
+        <symbol id="i-server" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2" /><rect x="3" y="13" width="18" height="7" rx="2" /><path d="M7 7.5h.01M7 16.5h.01" /></symbol>
+        <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></symbol>
+        <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4 10 14" /><path d="M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5" /></symbol>
+        <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.8" fill="currentColor" stroke="none" /><circle cx="12" cy="12" r="1.8" fill="currentColor" stroke="none" /><circle cx="19" cy="12" r="1.8" fill="currentColor" stroke="none" /></symbol>
+        <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" /></symbol>
+        <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M12 8v4M12 16h.01" /></symbol>
+        <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></symbol>
+        <symbol id="i-key" viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="5.5" /><path d="m21 2-9.6 9.6M15.5 7.5l3 3L22 7l-3-3" /></symbol>
+        <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" /></symbol>
+        <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" /></symbol>
+        <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16" rx="1" /><rect x="14" y="4" width="4" height="16" rx="1" /></symbol>
+        <symbol id="i-wallet" viewBox="0 0 24 24"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1" /><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4" /></symbol>
+        <symbol id="i-bars" viewBox="0 0 24 24"><path d="M3 21h18" /><rect x="5" y="11" width="3" height="7" rx="1" /><rect x="10.5" y="5" width="3" height="13" rx="1" /><rect x="16" y="13" width="3" height="5" rx="1" /></symbol>
+        <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6" /></symbol>
+        <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8Z" /></symbol>
+        <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2" /></symbol>
+        <symbol id="i-expand" viewBox="0 0 24 24"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" /></symbol>
+        <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" /></symbol>
+        <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" /></symbol>
+        <symbol id="i-db-off" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3" /><path d="M3 5v14a9 3 0 0 0 18 0V5M2 2l20 20" /></symbol>
+        <symbol id="i-eye" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8Z" /><circle cx="12" cy="12" r="3" /></symbol>
+    </svg>
+
+    <div class="cosmos" aria-hidden="true">
+        <div class="cosmos-stars"></div>
+        <div class="cosmos-stars-2"></div>
+        <div class="glow-moon"></div>
+        <div class="glow-ready"></div>
+        <div class="cosmos-grain"></div>
+    </div>
+    <div class="status-scrim" aria-hidden="true"></div>
+
+    <div id="toast" class="toast" role="status" aria-live="polite" aria-hidden="true">
+        <span id="toast-icon" class="toast-icon" aria-hidden="true"></span>
+        <span id="toast-text"></span>
+    </div>
+    <div id="ptr" class="ptr" aria-hidden="true"><svg class="ico"><use href="#i-sync" /></svg></div>
+
+    <div id="app" class="shell">
+        <div id="preview-banner" class="notice hidden" role="note">
+            <svg class="ico" aria-hidden="true"><use href="#i-alert" /></svg>
+            <span>Preview outside Telegram. Open the Mini App inside Telegram for live NEAR sync.</span>
+        </div>
+
+        <header class="topbar">
+            <span class="brand-mark" aria-hidden="true"><svg><use href="#eclipse-mark" /></svg></span>
+            <div class="brand-copy">
+                <span class="brand-name">Harvest Moon</span>
+                <button id="security-pill-btn" class="net-chip" type="button" aria-label="NEAR mainnet, secured. Open security details">
+                    <span class="net-dot" aria-hidden="true"></span>
+                    <span>NEAR mainnet</span>
+                    <svg class="ico" aria-hidden="true"><use href="#i-shield-check" /></svg>
+                    <span>secured</span>
+                    <span id="hero-user" class="user"></span>
+                </button>
+            </div>
+            <div class="topbar-actions">
+                <button id="refresh-btn" class="icon-btn js-sync-btn" type="button" aria-label="Sync with NEAR">
+                    <svg class="ico" aria-hidden="true"><use href="#i-sync" /></svg>
+                </button>
+                <button id="open-add-btn" class="icon-btn is-solid" type="button" aria-label="Track a wallet">
+                    <svg class="ico" aria-hidden="true"><use href="#i-plus" /></svg>
+                </button>
+            </div>
+        </header>
+
+        <main>
+            <!-- ─────────── WALLETS ─────────── -->
+            <section id="panel-wallets" class="panel active" aria-label="Wallets">
+                <div id="hero" class="hero hidden">
+                    <div id="hero-dial" class="dial">
+                        <div id="dial-corona" class="dial-corona" aria-hidden="true"></div>
+                        <div class="dial-corona-ready" aria-hidden="true"></div>
+                        <svg class="dial-svg" viewBox="0 0 264 264" aria-hidden="true">
+                            <defs>
+                                <mask id="tick-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="264" height="264">
+                                    <circle id="tick-mask-arc" class="tick-mask-arc" cx="132" cy="132" r="124" fill="none" stroke="#fff" stroke-width="16" stroke-dasharray="779.115" stroke-dashoffset="779.115" />
+                                </mask>
+                            </defs>
+                            <circle class="dial-ticks" cx="132" cy="132" r="124" />
+                            <circle class="dial-ticks-major" cx="132" cy="132" r="124" />
+                            <g mask="url(#tick-mask)">
+                                <circle class="dial-ticks-lit" cx="132" cy="132" r="124" />
+                                <circle class="dial-ticks-major-lit" cx="132" cy="132" r="124" />
+                            </g>
+                            <circle class="dial-track" cx="132" cy="132" r="108" />
+                            <circle id="hero-orb-fill" class="dial-arc" cx="132" cy="132" r="108" stroke-dasharray="678.584" stroke-dashoffset="678.584" />
+                        </svg>
+                        <div id="dial-rail" class="dial-rail" aria-hidden="true"><span class="dial-bead"></span></div>
+                        <div class="dial-disc">
+                            <span id="hero-orb-eyebrow" class="dial-label">Balance</span>
+                            <div id="kpi-balance" class="dial-balance tnum"><span id="kpi-balance-int">0</span><span id="kpi-balance-dec" class="dial-dec">.00</span></div>
+                            <span class="dial-sym">MOON</span>
+                            <div class="dial-stream" title="Accrued in vaults">
+                                <span class="stream-dot" aria-hidden="true"></span>
+                                <span id="kpi-invault" class="tnum">+0.000000</span>
+                            </div>
+                        </div>
+                        <div id="dial-burst" class="dial-burst" aria-hidden="true"></div>
+                    </div>
+
+                    <p id="hero-caption" class="hero-caption"></p>
+
+                    <div class="readouts">
+                        <div class="readout">
+                            <span class="readout-k">Rate</span>
+                            <span class="readout-v tnum"><span id="kpi-rate">0</span><small>/hr</small></span>
+                        </div>
+                        <div id="hero-next-chip" class="readout">
+                            <span class="readout-k">Next</span>
+                            <span id="hero-next-countdown" class="readout-v tnum">&mdash;</span>
+                        </div>
+                        <div class="readout">
+                            <span class="readout-k">24/7</span>
+                            <span class="readout-v tnum"><span id="kpi-slots">Off</span><span id="hero-slot-pips" class="slot-pips" aria-hidden="true"></span></span>
+                        </div>
+                    </div>
+
+                    <button id="hero-harvest-btn" class="btn btn-aurora btn-lg hero-cta hidden" type="button">
+                        <svg class="ico" aria-hidden="true"><use href="#i-bolt" /></svg>
+                        <span id="hero-harvest-label">Harvest ready vaults</span>
+                    </button>
+                </div>
+
+                <div id="empty-state" class="empty hidden">
+                    <div class="empty-art" aria-hidden="true">
+                        <span class="ring-1"></span><span class="ring-2"></span><span class="ring-3"></span>
+                        <span class="core"></span>
+                        <span class="orbit"><span class="sat"></span></span>
+                    </div>
+                    <h2 class="empty-title">No <em>MOON</em> wallets yet</h2>
+                    <p class="empty-copy">Track any public NEAR account to watch its vault fill live. No keys needed to monitor &mdash; add 24/7 auto-claim whenever you like.</p>
+                    <button id="empty-add-btn" class="btn btn-primary btn-lg" type="button">
+                        <svg class="ico" aria-hidden="true"><use href="#i-plus" /></svg><span>Track your first wallet</span>
+                    </button>
+                    <ol class="empty-steps">
+                        <li><b>1</b>Track account</li>
+                        <li><b>2</b>Enable 24/7</li>
+                        <li><b>3</b>Auto-claims</li>
+                    </ol>
+                </div>
+
+                <div id="wallets-head" class="section-head hidden">
+                    <h2 class="section-title">Wallets <span id="wallets-count" class="count-pill">0</span></h2>
+                    <span id="wallets-subtitle" class="section-sub"></span>
+                </div>
+                <div id="wallets-list" class="wallet-list"></div>
+            </section>
+
+            <!-- ─────────── ACTIVITY ─────────── -->
+            <section id="panel-history" class="panel" aria-label="Activity">
+                <header class="page-head">
+                    <p class="eyebrow">Harvest Moon &middot; MOON</p>
+                    <h1 class="page-title">Activity</h1>
+                </header>
+                <div class="card">
+                    <div class="yield-top">
+                        <div>
+                            <span class="label">Est. 24h yield</span>
+                            <div class="yield-big tnum"><span id="act-daily-yield">0</span><small>MOON</small></div>
+                        </div>
+                        <div class="yield-side">
+                            <span class="label">Harvested</span>
+                            <strong id="act-total-claimed" class="tnum">0 MOON</strong>
+                            <span id="history-count-pill">0 harvests</span>
+                        </div>
+                    </div>
+                    <div class="chart-caption"><span id="activity-chart-caption" class="label">Harvested &middot; last 7 days</span></div>
+                    <div id="activity-chart-svg" class="chart"></div>
+                </div>
+                <div id="history-list" class="timeline"></div>
+            </section>
+
+            <!-- ─────────── SETTINGS ─────────── -->
+            <section id="panel-settings" class="panel" aria-label="Settings">
+                <header class="page-head">
+                    <p class="eyebrow">Service &middot; security &middot; network</p>
+                    <h1 class="page-title">Settings</h1>
+                </header>
+
+                <form id="settings-form" class="stack" autocomplete="off">
+                    <!-- Built-in 24/7 cloud worker -->
+                    <div id="builtin-worker-card" class="card hidden">
+                        <div class="card-head">
+                            <div class="row-left">
+                                <span class="tile-ico is-aurora"><svg class="ico"><use href="#i-bolt" /></svg></span>
+                                <div class="row-copy"><strong>24/7 Cloud Auto-Claim</strong><span>Built-in automated harvesting</span></div>
+                            </div>
+                            <span id="builtin-status-pill" class="badge badge-muted">Checking</span>
+                        </div>
+                        <div class="slot-meter">
+                            <div class="slot-meter-top">
+                                <span class="label">Wallet slots</span>
+                                <strong id="builtin-slots-text" class="tnum">0<small>/ 3 active</small></strong>
+                            </div>
+                            <div id="settings-slot-bars" class="slot-bars" aria-hidden="true"></div>
+                        </div>
+                        <div class="btn-row">
+                            <button id="builtin-ping-btn" class="btn btn-ghost flex-1" type="button">
+                                <svg class="ico" aria-hidden="true"><use href="#i-pulse" /></svg><span>Verify service</span>
+                            </button>
+                        </div>
+                        <p id="builtin-worker-status" class="feedback-line hidden"></p>
+                    </div>
+
+                    <!-- Self-hosted worker bridge -->
+                    <div id="custom-worker-card" class="card">
+                        <div class="card-head">
+                            <div class="row-left">
+                                <span class="tile-ico"><svg class="ico"><use href="#i-server" /></svg></span>
+                                <div class="row-copy"><strong>Worker bridge</strong><span>Self-hosted Playwright node</span></div>
+                            </div>
+                            <span id="bridge-status-pill" class="badge badge-muted">Optional</span>
+                        </div>
+                        <div class="field">
+                            <label for="set-worker-url" class="field-label">Worker HTTPS URL</label>
+                            <input id="set-worker-url" class="input is-mono" type="url" inputmode="url" placeholder="https://worker.example.com" autocapitalize="none" spellcheck="false" />
+                        </div>
+                        <div class="field">
+                            <label for="set-worker-secret" class="field-label">Bearer secret <span id="secret-badge" class="badge badge-aurora hidden">Saved</span></label>
+                            <input id="set-worker-secret" class="input is-mono" type="password" placeholder="Leave blank to keep saved secret" autocomplete="new-password" />
+                        </div>
+                        <label id="clear-secret-row" class="checkbox-row hidden">
+                            <input id="clear-worker-secret" type="checkbox" />
+                            <span>Clear the saved worker secret</span>
+                        </label>
+                        <div class="btn-row">
+                            <button class="btn btn-primary flex-1" type="submit">Save settings</button>
+                            <button id="ping-worker-btn" class="btn btn-ghost" type="button">
+                                <svg class="ico" aria-hidden="true"><use href="#i-pulse" /></svg><span>Test</span>
+                            </button>
+                        </div>
+                        <p id="worker-status" class="feedback-line hidden"></p>
+                    </div>
+
+                    <!-- Security architecture -->
+                    <div id="security-card" class="card">
+                        <div class="card-head">
+                            <div class="row-left">
+                                <span class="tile-ico is-aurora"><svg class="ico"><use href="#i-shield-check" /></svg></span>
+                                <div class="row-copy"><strong>Security architecture</strong><span>End-to-end key protection</span></div>
+                            </div>
+                            <span class="badge badge-aurora"><svg class="ico" aria-hidden="true"><use href="#i-check" /></svg>Hardened</span>
+                        </div>
+                        <div class="sec-tiles">
+                            <div class="sec-tile"><svg class="ico" aria-hidden="true"><use href="#i-lock" /></svg><strong>AES-256-GCM</strong><span>Owner-bound AAD vault</span></div>
+                            <div class="sec-tile"><svg class="ico" aria-hidden="true"><use href="#i-key" /></svg><strong>HMAC-SHA256</strong><span>Signed requests, nonce anti-replay</span></div>
+                            <div class="sec-tile"><svg class="ico" aria-hidden="true"><use href="#i-users" /></svg><strong>User isolation</strong><span>Dedicated browser vault per user</span></div>
+                            <div class="sec-tile"><svg class="ico" aria-hidden="true"><use href="#i-db-off" /></svg><strong>Zero DB keys</strong><span>Wiped when a wallet is removed</span></div>
+                        </div>
+                    </div>
+
+                    <!-- Fullscreen -->
+                    <div class="card">
+                        <div id="fullscreen-row" class="switch-row" role="button" tabindex="0">
+                            <span class="tile-ico"><svg class="ico"><use href="#i-expand" /></svg></span>
+                            <div class="row-copy"><strong>Fullscreen</strong><span id="fullscreen-desc">Edge-to-edge with safe-area protection</span></div>
+                            <button id="toggle-fullscreen-btn" class="switch" type="button" role="switch" aria-checked="false" aria-label="Toggle fullscreen"></button>
+                        </div>
+                    </div>
+
+                    <!-- NEAR RPC -->
+                    <div class="card">
+                        <div class="card-head">
+                            <div class="row-left">
+                                <span class="tile-ico"><svg class="ico"><use href="#i-globe" /></svg></span>
+                                <div class="row-copy"><strong>NEAR RPC</strong><span id="rpc-active-label">Default public endpoint</span></div>
+                            </div>
+                        </div>
+                        <div id="rpc-seg" class="seg" role="radiogroup" aria-label="RPC presets">
+                            <span class="seg-thumb" aria-hidden="true"></span>
+                            <button type="button" class="seg-opt seg-chip" role="radio" data-rpc="https://free.rpc.fastnear.com">FastNEAR</button>
+                            <button type="button" class="seg-opt seg-chip" role="radio" data-rpc="https://rpc.mainnet.near.org">Official</button>
+                            <button type="button" class="seg-opt seg-chip" role="radio" data-rpc="https://near.lava.build">Lava</button>
+                        </div>
+                        <div style="margin-top: 8px;">
+                            <button id="rpc-custom-toggle" class="link-btn" type="button" aria-expanded="false" aria-controls="rpc-wrap">
+                                Custom HTTPS endpoint <svg class="ico" aria-hidden="true"><use href="#i-chevron" /></svg>
+                            </button>
+                            <div id="rpc-wrap" class="rpc-wrap">
+                                <div>
+                                    <div class="field" style="margin: 8px 0 0;">
+                                        <input id="set-rpc-url" class="input is-mono" type="url" inputmode="url" placeholder="https://free.rpc.fastnear.com" autocapitalize="none" spellcheck="false" />
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <button id="save-rpc-btn" class="btn btn-primary btn-block" type="submit" style="margin-top: 14px;">Save network</button>
+                    </div>
+                </form>
+                <p class="fine-print">Keys are encrypted for your Telegram ID and never stored in chat or the Mini App database.</p>
+            </section>
+        </main>
+    </div>
+
+    <div class="dock-scrim" aria-hidden="true"></div>
+    <nav class="dock" role="tablist" aria-label="Navigation">
+        <span id="dock-pill" class="dock-pill" aria-hidden="true"></span>
+        <button class="dock-btn active" type="button" role="tab" data-tab="wallets" data-idx="0" aria-selected="true">
+            <span class="dock-ico"><svg class="ico" aria-hidden="true"><use href="#i-wallet" /></svg><span id="nav-ready-dot" class="dock-dot hidden"></span></span>
+            <span>Wallets</span>
+        </button>
+        <button class="dock-btn" type="button" role="tab" data-tab="history" data-idx="1" aria-selected="false">
+            <span class="dock-ico"><svg class="ico" aria-hidden="true"><use href="#i-bars" /></svg></span>
+            <span>Activity</span>
+        </button>
+        <button class="dock-btn" type="button" role="tab" data-tab="settings" data-idx="2" aria-selected="false">
+            <span class="dock-ico"><svg class="ico" aria-hidden="true"><use href="#i-sliders" /></svg></span>
+            <span>Settings</span>
+        </button>
+    </nav>
+
+    <!-- Track wallet -->
+    <div id="add-sheet" class="sheet-backdrop" role="dialog" aria-modal="true" aria-labelledby="add-sheet-title" aria-hidden="true">
+        <div class="sheet">
+            <div class="sheet-grab"><div class="sheet-handle" aria-hidden="true"></div>
+                <span class="sheet-tag"><svg class="ico" aria-hidden="true"><use href="#i-moon" /></svg><span>Harvest Moon</span></span>
+                <h3 id="add-sheet-title" class="sheet-title">Track a <em>wallet</em></h3>
+                <p class="sheet-sub">Public account ID only &mdash; no keys are needed to monitor a vault.</p>
+            </div>
+            <form id="add-form" class="sheet-body" autocomplete="off">
+                <div class="field">
+                    <label for="add-account-id" class="field-label">NEAR account</label>
+                    <input id="add-account-id" class="input is-mono" type="text" placeholder="yourname.near" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" required />
+                    <div class="helper-row">
+                        <div class="chips">
+                            <button type="button" class="mini-btn suffix-chip" data-suffix=".near">.near</button>
+                            <button type="button" class="mini-btn suffix-chip" data-suffix=".tg">.tg</button>
+                            <button type="button" id="clear-account-id-btn" class="mini-btn">Clear</button>
+                        </div>
+                        <span id="add-id-status" class="id-status"></span>
+                    </div>
+                </div>
+                <div class="field">
+                    <label for="add-account-name" class="field-label">Label <span class="muted">&middot; optional</span></label>
+                    <input id="add-account-name" class="input" type="text" maxlength="48" placeholder="Primary vault" autocomplete="off" />
+                </div>
+                <div class="sheet-actions">
+                    <button id="cancel-add-btn" class="btn btn-ghost" type="button">Cancel</button>
+                    <button id="add-submit-btn" class="btn btn-primary flex-1" type="submit">
+                        <svg class="ico" aria-hidden="true"><use href="#i-plus" /></svg><span>Track wallet</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Wallet options -->
+    <div id="wallet-menu-sheet" class="sheet-backdrop" role="dialog" aria-modal="true" aria-labelledby="menu-wallet-title" aria-hidden="true">
+        <div class="sheet">
+            <div class="sheet-grab"><div class="sheet-handle" aria-hidden="true"></div>
+                <h3 id="menu-wallet-title" class="sheet-title">Wallet</h3>
+                <p id="menu-wallet-id" class="sheet-sub mono"></p>
+            </div>
+            <div class="sheet-body">
+                <div class="menu-list">
+                    <button id="menu-open-meteor" class="menu-item" type="button"><span class="menu-ico"><svg class="ico"><use href="#i-external" /></svg></span>Open Harvest Moon</button>
+                    <button id="menu-copy-id" class="menu-item" type="button"><span class="menu-ico"><svg class="ico"><use href="#i-copy" /></svg></span>Copy account ID</button>
+                    <button id="menu-rename" class="menu-item" type="button"><span class="menu-ico"><svg class="ico"><use href="#i-pencil" /></svg></span>Rename</button>
+                    <button id="menu-unenroll" class="menu-item is-warn hidden" type="button"><span class="menu-ico"><svg class="ico"><use href="#i-pause" /></svg></span>Disable 24/7 &amp; wipe session</button>
+                    <button id="menu-remove" class="menu-item is-danger" type="button"><span class="menu-ico"><svg class="ico"><use href="#i-trash" /></svg></span>Remove wallet</button>
+                </div>
+                <button id="menu-close" class="btn btn-ghost btn-block" type="button" style="margin-top: 12px;">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Confirm / rename -->
+    <div id="action-sheet" class="sheet-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-title" aria-hidden="true">
+        <div class="sheet">
+            <div class="sheet-grab"><div class="sheet-handle" aria-hidden="true"></div>
+                <div id="modal-ico" class="sheet-hero-ico hidden"></div>
+                <h3 id="modal-title" class="sheet-title">Edit wallet</h3>
+                <p id="modal-desc" class="sheet-sub hidden"></p>
+            </div>
+            <div class="sheet-body">
+                <input id="modal-input" class="input hidden" type="text" maxlength="48" autocomplete="off" style="margin-bottom: 14px;" />
+                <div class="sheet-actions">
+                    <button id="modal-cancel" class="btn btn-ghost" type="button">Cancel</button>
+                    <button id="modal-confirm" class="btn btn-primary flex-1" type="button"><span id="modal-confirm-label">Confirm</span></button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Enable 24/7 -->
+    <div id="enroll-sheet" class="sheet-backdrop" role="dialog" aria-modal="true" aria-labelledby="enroll-sheet-title" aria-hidden="true">
+        <div class="sheet">
+            <div class="sheet-grab"><div class="sheet-handle" aria-hidden="true"></div>
+                <span class="sheet-tag"><svg class="ico" aria-hidden="true"><use href="#i-bolt" /></svg><span>Enable 24/7 auto-claim</span></span>
+                <h3 id="enroll-sheet-title" class="sheet-title">Automate wallet</h3>
+                <p id="enroll-sheet-desc" class="sheet-sub">Encrypted immediately with AES-256-GCM bound to your Telegram ID. Never stored in chat or in the Mini App database.</p>
+                <div class="trust-strip" aria-label="Security guarantees">
+                    <span class="trust-chip"><svg class="ico" aria-hidden="true"><use href="#i-lock" /></svg>AES-256-GCM</span>
+                    <span class="trust-chip"><svg class="ico" aria-hidden="true"><use href="#i-shield" /></svg>HMAC signed</span>
+                    <span class="trust-chip"><svg class="ico" aria-hidden="true"><use href="#i-trash" /></svg>Wiped on delete</span>
+                </div>
+            </div>
+            <form id="enroll-form" class="sheet-body" autocomplete="off">
+                <input id="enroll-account-db-id" type="hidden" />
+                <div class="field">
+                    <div class="field-top">
+                        <label for="enroll-secret" class="field-label">Private key or recovery phrase</label>
+                        <button id="toggle-secret-vis" class="mini-btn" type="button" aria-label="Reveal secret"><span id="vis-label">Show</span></button>
+                    </div>
+                    <textarea
+                        id="enroll-secret"
+                        class="textarea secret-masked"
+                        rows="3"
+                        placeholder="ed25519:… or 12 / 24 recovery words"
+                        autocomplete="off"
+                        autocorrect="off"
+                        autocapitalize="off"
+                        spellcheck="false"
+                        data-lpignore="true"
+                        required
+                    ></textarea>
+                    <div class="helper-row">
+                        <span id="secret-detect-pill" class="id-status">Masked automatically when you leave the app</span>
+                    </div>
+                </div>
+                <p id="enroll-slots-note" class="pane-note"><svg class="ico" aria-hidden="true"><use href="#i-shield-check" /></svg><span>Up to 3 enrolled wallets per Telegram user.</span></p>
+                <div class="sheet-actions">
+                    <button id="cancel-enroll-btn" class="btn btn-ghost" type="button">Cancel</button>
+                    <button id="enroll-submit-btn" class="btn btn-aurora flex-1" type="submit">
+                        <svg class="ico" aria-hidden="true"><use href="#i-key" /></svg><span>Enable auto-claim</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script type="module" src="/app.js"></script>
+</body>
+</html>

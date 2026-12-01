@@ -1,0 +1,10 @@
+<resources>
+    <style name="Theme.MeteorMoon" parent="android:Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowBackground">@color/obsidian_bg</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:enforceStatusBarContrast" tools:targetApi="q" xmlns:tools="http://schemas.android.com/tools">false</item>
+        <item name="android:enforceNavigationBarContrast" tools:targetApi="q" xmlns:tools="http://schemas.android.com/tools">false</item>
+    </style>
+</resources>

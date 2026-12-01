@@ -1,0 +1,9 @@
+{
+    "claimDelay": 300,
+    "jitterMinSeconds": 95,
+    "jitterMaxSeconds": 1680,
+    "postClaimDelay": 45000,
+    "finalDelay": 5000,
+    "notificationsEnabled": true,
+    "notifyMode": "card"
+}

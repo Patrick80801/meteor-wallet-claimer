@@ -1,0 +1,31 @@
+node_modules
+sessions
+venv
+# Secrets and per-server state
+.env
+accounts.json
+accounts.json.*
+account-info.json
+account-info.json.*
+settings.json.*
+claims-log.json
+notify-state.json
+*.zip
+*.bak*
+.*.tmp
+
+# Build outputs & binaries (ship APKs as GitHub releases, not in git)
+*.apk
+backups/
+
+# Third-party reference code (HOT Wallet's extension) — not ours to publish
+hot wallet ref/
+
+# Local tool state
+.claude/
+
+# Release deliverables kept in the project root for convenience
+/*-showcase.png
+
+# Deploy tokens and per-machine CLI state (also ignored per-project)
+.tgcloud/

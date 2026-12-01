@@ -1,0 +1,753 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none';" />
+    <title>Eclipse</title>
+    <link rel="preload" href="fonts/hanken-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="fonts/instrument-serif-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="fonts/instrument-serif-latin-400-italic.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="styles.css" />
+</head>
+<body data-tab="wallets" data-protocol="moon">
+    <!-- Shared gradients + icon sprite -->
+    <svg class="svg-defs" width="0" height="0" aria-hidden="true" focusable="false">
+        <defs>
+            <linearGradient id="gArcMoon" x1="0" y1="1" x2="1" y2="0">
+                <stop offset="0" stop-color="#7f90ff" />
+                <stop offset="0.55" stop-color="#b9c5ff" />
+                <stop offset="1" stop-color="#ffffff" />
+            </linearGradient>
+            <linearGradient id="gArcHot" x1="0" y1="1" x2="1" y2="0">
+                <stop offset="0" stop-color="#ff7a1a" />
+                <stop offset="0.55" stop-color="#ffb768" />
+                <stop offset="1" stop-color="#fff6ea" />
+            </linearGradient>
+            <linearGradient id="gArcReady" x1="0" y1="1" x2="1" y2="0">
+                <stop offset="0" stop-color="#15c48f" />
+                <stop offset="0.55" stop-color="#5ee9b0" />
+                <stop offset="1" stop-color="#e9fff4" />
+            </linearGradient>
+            <linearGradient id="gBarMoon" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#dfe5ff" />
+                <stop offset="1" stop-color="#7f90ff" stop-opacity="0.55" />
+            </linearGradient>
+            <linearGradient id="gBarHot" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#ffe2bd" />
+                <stop offset="1" stop-color="#ff7a1a" stop-opacity="0.55" />
+            </linearGradient>
+            <linearGradient id="gAreaMoon" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#8b9bff" stop-opacity="0.38" />
+                <stop offset="1" stop-color="#8b9bff" stop-opacity="0" />
+            </linearGradient>
+            <linearGradient id="gAreaHot" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#ff9a45" stop-opacity="0.4" />
+                <stop offset="1" stop-color="#ff9a45" stop-opacity="0" />
+            </linearGradient>
+            <linearGradient id="gAreaAurora" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#5ee9b0" stop-opacity="0.34" />
+                <stop offset="1" stop-color="#5ee9b0" stop-opacity="0" />
+            </linearGradient>
+            <linearGradient id="gMarkRing" x1="1" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#fff6e8" />
+                <stop offset="0.45" stop-color="#ffb768" />
+                <stop offset="1" stop-color="#ff7a1a" />
+            </linearGradient>
+            <radialGradient id="gMarkCorona" cx="0.58" cy="0.42" r="0.55">
+                <stop offset="0.5" stop-color="#ffb768" stop-opacity="0" />
+                <stop offset="0.68" stop-color="#ffb768" stop-opacity="0.42" />
+                <stop offset="1" stop-color="#ff7a1a" stop-opacity="0" />
+            </radialGradient>
+        </defs>
+
+        <!-- Brand: an eclipse with the "diamond ring" bead -->
+        <symbol id="eclipse-mark" viewBox="0 0 40 40">
+            <circle cx="20" cy="20" r="19" fill="url(#gMarkCorona)" />
+            <circle cx="20" cy="20" r="11.5" fill="none" stroke="url(#gMarkRing)" stroke-width="2" />
+            <circle cx="18.4" cy="21.6" r="11" fill="#06070d" />
+            <path d="M14.64 31.94A11 11 0 0 1 8.06 17.84" fill="none" stroke="#b9c5ff" stroke-opacity="0.6" stroke-width="1" stroke-linecap="round" />
+            <circle cx="23.93" cy="9.19" r="3.6" fill="#ffffff" fill-opacity="0.18" />
+            <path d="M23.93 4.9 24.5 8.62 28.2 9.19 24.5 9.76 23.93 13.5 23.36 9.76 19.66 9.19 23.36 8.62Z" fill="#ffffff" />
+            <circle cx="23.93" cy="9.19" r="1.5" fill="#ffffff" />
+        </symbol>
+
+        <symbol id="i-moon" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12.5 3a8.5 8.5 0 1 0 7.1 13A7 7 0 0 1 12.1 9.2 7 7 0 0 1 16 3.1 8.6 8.6 0 0 0 12.5 3Z" /></symbol>
+        <symbol id="i-flame" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12.7 2.4c.3 2.5-1.1 4.4-2.5 5.9-1.6 1.7-3.2 3.4-3.2 6.2a5.8 5.8 0 0 0 11.6 0c0-3.2-1.8-5.5-3.4-7.1-.2 1.4-.9 2.3-1.8 2.8.8-2.4.7-5.6-.7-7.8Zm-.3 15.8a2.7 2.7 0 0 1-2.7-2.7c0-1.4.8-2.3 1.7-3.2.5 1.1 1.4 1.6 2.1 2.2.8.7 1.3 1.3 1.3 2.1a2.4 2.4 0 0 1-2.4 1.6Z" /></symbol>
+        <symbol id="i-sync" viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" /><path d="M16 16h5v5" /></symbol>
+        <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></symbol>
+        <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8Z" /></symbol>
+        <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3.5 2" /></symbol>
+        <symbol id="i-terminal" viewBox="0 0 24 24"><path d="m4 17 6-6-6-6M12 19h8" /></symbol>
+        <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" /></symbol>
+        <symbol id="i-shield-check" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" /><path d="m9 12 2 2 4-4" /></symbol>
+        <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2.5" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></symbol>
+        <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" /><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" /><path d="M1 1l22 22" /></symbol>
+        <symbol id="i-server" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2" /><rect x="3" y="13" width="18" height="7" rx="2" /><path d="M7 7.5h.01M7 16.5h.01" /></symbol>
+        <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></symbol>
+        <symbol id="i-browser" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5" /><path d="M3 9h18M7 6.5h.01M10 6.5h.01" /></symbol>
+        <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.8" fill="currentColor" stroke="none" /><circle cx="12" cy="12" r="1.8" fill="currentColor" stroke="none" /><circle cx="19" cy="12" r="1.8" fill="currentColor" stroke="none" /></symbol>
+        <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" /></symbol>
+        <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M12 8v4M12 16h.01" /></symbol>
+        <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12" /></symbol>
+        <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></symbol>
+        <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6" /></symbol>
+        <symbol id="i-battery" viewBox="0 0 24 24"><rect x="2" y="7" width="16" height="10" rx="2.5" /><path d="M22 11v2M6 10v4M9.5 10v4" /></symbol>
+        <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" /></symbol>
+        <symbol id="i-alarm" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8" /><path d="M12 9v4l2 2M5 3 2 6M22 6l-3-3" /></symbol>
+        <symbol id="i-key" viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="5.5" /><path d="m21 2-9.6 9.6M15.5 7.5l3 3L22 7l-3-3" /></symbol>
+        <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" /></symbol>
+        <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" /></symbol>
+        <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16" rx="1" /><rect x="14" y="4" width="4" height="16" rx="1" /></symbol>
+        <symbol id="i-sleep" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z" /></symbol>
+        <symbol id="i-wallet" viewBox="0 0 24 24"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1" /><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4" /></symbol>
+        <symbol id="i-bars" viewBox="0 0 24 24"><path d="M3 21h18" /><rect x="5" y="11" width="3" height="7" rx="1" /><rect x="10.5" y="5" width="3" height="13" rx="1" /><rect x="16" y="13" width="3" height="5" rx="1" /></symbol>
+        <symbol id="i-paste" viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="4" rx="1" /><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" /></symbol>
+        <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8Z" /></symbol>
+        <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2" /><rect x="9" y="9" width="6" height="6" rx="1" /><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3" /></symbol>
+        <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 2 10 5-10 5L2 7l10-5Z" /><path d="m2 17 10 5 10-5M2 12l10 5 10-5" /></symbol>
+        <symbol id="i-wifi-off" viewBox="0 0 24 24"><path d="M12 20h.01M8.5 16.4a5 5 0 0 1 7 0M5 12.9a10 10 0 0 1 5.2-2.8M19 12.9a10 10 0 0 0-2.1-1.6M2 8.8a15 15 0 0 1 4.2-2.6M22 8.8A15 15 0 0 0 11 5M2 2l20 20" /></symbol>
+    </svg>
+
+    <!-- Cosmos backdrop (static layers; only opacity cross-fades) -->
+    <div class="cosmos" aria-hidden="true">
+        <div class="cosmos-stars"></div>
+        <div class="cosmos-stars-2"></div>
+        <div class="glow glow-moon"></div>
+        <div class="glow glow-hot"></div>
+        <div class="glow glow-ready"></div>
+        <div class="cosmos-grain"></div>
+    </div>
+    <div class="status-scrim" aria-hidden="true"></div>
+
+    <!-- ═════════════ Universe gate ("Who's mining?") ═════════════ -->
+    <section id="universe-gate" class="gate is-open" role="dialog" aria-modal="true" aria-labelledby="gate-heading" aria-hidden="false">
+        <div class="cosmos-stars" aria-hidden="true"></div>
+        <div class="cosmos-stars-2" aria-hidden="true"></div>
+        <div class="gate-inner">
+            <header class="gate-top">
+                <div class="wordmark">
+                    <svg aria-hidden="true"><use href="#eclipse-mark" /></svg>
+                    <span>Eclipse</span>
+                </div>
+                <div class="engine-pill">
+                    <span id="gate-watcher-dot" class="pulse-dot" aria-hidden="true"></span>
+                    <span id="gate-engine-status">Autopilot on</span>
+                </div>
+            </header>
+
+            <div class="gate-eclipse" aria-hidden="true">
+                <span class="ge-corona"></span>
+                <span class="ge-rays"></span>
+                <span class="ge-ring"></span>
+                <span class="ge-moon"></span>
+                <span class="ge-bead"></span>
+            </div>
+
+            <div class="gate-hero">
+                <h1 id="gate-heading" class="gate-title">Who&rsquo;s <em>mining?</em></h1>
+                <p class="gate-sub">Two universes, one engine. Pick where to look &mdash; both keep harvesting 24/7.</p>
+            </div>
+
+            <div class="orbit-list">
+                <button id="pick-moon-btn" class="orbit-card orbit-moon" type="button" data-pick="moon">
+                    <span class="orb orb-moon" aria-hidden="true"></span>
+                    <span class="orbit-body">
+                        <span class="orbit-top">
+                            <strong class="orbit-name">Harvest Moon</strong>
+                            <span id="gate-moon-ready" class="ready-chip hidden">Ready</span>
+                        </span>
+                        <span class="orbit-sub">Meteor &middot; MOON</span>
+                        <span class="orbit-bal tnum"><span id="gate-moon-bal">0.00</span><small>MOON</small></span>
+                        <span id="gate-moon-meta" class="orbit-meta">Tap to enter</span>
+                    </span>
+                    <span class="orbit-go" aria-hidden="true"><svg class="ico"><use href="#i-arrow" /></svg></span>
+                </button>
+
+                <button id="pick-hot-btn" class="orbit-card orbit-hot" type="button" data-pick="hot">
+                    <span class="orb orb-sun" aria-hidden="true"></span>
+                    <span class="orbit-body">
+                        <span class="orbit-top">
+                            <strong class="orbit-name">HOT Wallet</strong>
+                            <span id="gate-hot-ready" class="ready-chip hidden">Ready</span>
+                        </span>
+                        <span class="orbit-sub">HERE &middot; HOT</span>
+                        <span class="orbit-bal tnum"><span id="gate-hot-bal">0.00</span><small>HOT</small></span>
+                        <span id="gate-hot-meta" class="orbit-meta">Tap to enter</span>
+                    </span>
+                    <span class="orbit-go" aria-hidden="true"><svg class="ico"><use href="#i-arrow" /></svg></span>
+                </button>
+            </div>
+
+            <p class="gate-foot">Keys stay sealed on this phone &middot; Hardware Keystore</p>
+        </div>
+    </section>
+
+    <!-- Toast -->
+    <div id="toast" class="toast" role="status" aria-live="polite" aria-hidden="true">
+        <span id="toast-icon" class="toast-icon" aria-hidden="true"></span>
+        <span id="toast-text"></span>
+    </div>
+
+    <!-- Pull-to-refresh indicator -->
+    <div id="ptr" class="ptr" aria-hidden="true"><svg class="ico"><use href="#i-sync" /></svg></div>
+
+    <!-- ═════════════ App shell ═════════════ -->
+    <div id="app" class="shell">
+        <header class="topbar">
+            <button id="universe-pill-btn" class="mark-btn" type="button" aria-label="Open universe overview">
+                <svg aria-hidden="true"><use href="#eclipse-mark" /></svg>
+                <span id="watcher-dot" class="mark-dot" aria-hidden="true"></span>
+            </button>
+
+            <div class="uni-switch" role="tablist" aria-label="Universe">
+                <span class="uni-thumb" aria-hidden="true"></span>
+                <button class="uni-opt" type="button" role="tab" data-uni="moon" aria-selected="true">
+                    <svg class="ico" aria-hidden="true"><use href="#i-moon" /></svg><span>Moon</span>
+                </button>
+                <button class="uni-opt" type="button" role="tab" data-uni="hot" aria-selected="false">
+                    <svg class="ico" aria-hidden="true"><use href="#i-flame" /></svg><span>HOT</span>
+                </button>
+            </div>
+
+            <div class="topbar-actions">
+                <button id="refresh-btn" class="icon-btn js-sync-btn" type="button" aria-label="Sync now">
+                    <svg class="ico" aria-hidden="true"><use href="#i-sync" /></svg>
+                </button>
+                <button id="open-add-btn" class="icon-btn is-solid" type="button" aria-label="Add wallet">
+                    <svg class="ico" aria-hidden="true"><use href="#i-plus" /></svg>
+                </button>
+            </div>
+        </header>
+
+        <main>
+            <!-- ─────────── VAULTS ─────────── -->
+            <section id="panel-wallets" class="panel active" data-panel="wallets" aria-label="Vaults">
+                <div id="hero" class="hero">
+                    <div id="hero-dial" class="dial">
+                        <div id="dial-corona" class="dial-corona" aria-hidden="true"></div>
+                        <div class="dial-corona-ready" aria-hidden="true"></div>
+                        <svg class="dial-svg" viewBox="0 0 264 264" aria-hidden="true">
+                            <defs>
+                                <mask id="tick-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="264" height="264">
+                                    <circle id="tick-mask-arc" class="tick-mask-arc" cx="132" cy="132" r="124" fill="none" stroke="#fff" stroke-width="16" stroke-dasharray="779.115" stroke-dashoffset="779.115" />
+                                </mask>
+                            </defs>
+                            <circle class="dial-ticks" cx="132" cy="132" r="124" />
+                            <circle class="dial-ticks-major" cx="132" cy="132" r="124" />
+                            <g mask="url(#tick-mask)">
+                                <circle class="dial-ticks-lit" cx="132" cy="132" r="124" />
+                                <circle class="dial-ticks-major-lit" cx="132" cy="132" r="124" />
+                            </g>
+                            <circle class="dial-track" cx="132" cy="132" r="108" />
+                            <circle id="hero-orb-fill" class="dial-arc" cx="132" cy="132" r="108" stroke-dasharray="678.584" stroke-dashoffset="678.584" />
+                        </svg>
+                        <div id="dial-rail" class="dial-rail" aria-hidden="true"><span class="dial-bead"></span></div>
+                        <div class="dial-disc">
+                            <span id="hero-orb-eyebrow" class="dial-label">Balance</span>
+                            <div id="kpi-balance" class="dial-balance tnum" aria-live="off"><span id="kpi-balance-int">0</span><span id="kpi-balance-dec" class="dial-dec">.00</span></div>
+                            <span id="hero-symbol" class="dial-sym">MOON</span>
+                            <div class="dial-stream" title="Accrued in vaults">
+                                <span class="stream-dot" aria-hidden="true"></span>
+                                <span id="kpi-invault" class="tnum">+0.000000</span>
+                            </div>
+                        </div>
+                        <div id="dial-burst" class="dial-burst" aria-hidden="true"></div>
+                    </div>
+
+                    <p id="hero-caption" class="hero-caption"></p>
+
+                    <div id="hero-stats-bar" class="readouts">
+                        <div class="readout">
+                            <span class="readout-k">Rate</span>
+                            <span class="readout-v tnum"><span id="kpi-rate">0</span><small>/hr</small></span>
+                        </div>
+                        <div id="hero-next-chip" class="readout">
+                            <span class="readout-k">Next</span>
+                            <span id="hero-next-countdown" class="readout-v tnum">&mdash;</span>
+                        </div>
+                        <div class="readout">
+                            <span class="readout-k">Armed</span>
+                            <span id="kpi-auto" class="readout-v tnum">0/0</span>
+                        </div>
+                    </div>
+
+                    <button id="hero-harvest-btn" class="btn btn-aurora btn-lg hero-cta hidden" type="button">
+                        <svg class="ico" aria-hidden="true"><use href="#i-bolt" /></svg>
+                        <span id="hero-harvest-label">Harvest ready vaults</span>
+                    </button>
+                </div>
+
+                <div id="empty-state" class="empty hidden">
+                    <div class="empty-art" aria-hidden="true">
+                        <span class="ring ring-1"></span>
+                        <span class="ring ring-2"></span>
+                        <span class="ring ring-3"></span>
+                        <span class="core"></span>
+                        <span class="orbit"><span class="sat"></span></span>
+                    </div>
+                    <h2 class="empty-title">No <em id="empty-sym">MOON</em> wallets yet</h2>
+                    <p id="empty-copy" class="empty-copy">Add a NEAR account to watch its vault fill in real time. Turn on 24/7 and Eclipse harvests the moment it&rsquo;s full.</p>
+                    <button id="hero-empty-add-btn" class="btn btn-primary btn-lg" type="button">
+                        <svg class="ico" aria-hidden="true"><use href="#i-plus" /></svg>
+                        <span id="hero-empty-add-label">Add Harvest Moon wallet</span>
+                    </button>
+                    <ol class="empty-steps">
+                        <li><b>1</b>Add account</li>
+                        <li><b>2</b>Sign in once</li>
+                        <li><b>3</b>Claims 24/7</li>
+                    </ol>
+                </div>
+
+                <div id="wallets-head" class="section-head hidden">
+                    <h2 class="section-title">Wallets <span id="wallets-count" class="count-pill">0</span></h2>
+                    <div id="wallets-filter-bar" class="chip-tabs hidden" role="tablist" aria-label="Filter wallets">
+                        <button type="button" class="chip-tab wallet-filter-chip active" data-filter="all">All</button>
+                        <button type="button" class="chip-tab wallet-filter-chip" data-filter="ready">Ready</button>
+                        <button type="button" class="chip-tab wallet-filter-chip" data-filter="auto">24/7</button>
+                    </div>
+                </div>
+
+                <div id="wallets-list" class="wallet-list"></div>
+            </section>
+
+            <!-- ─────────── AUTOPILOT ─────────── -->
+            <section id="panel-engine" class="panel" data-panel="engine" aria-label="Autopilot">
+                <header class="page-head">
+                    <div>
+                        <p class="eyebrow">Shared engine &middot; MOON + HOT</p>
+                        <h1 class="page-title">Auto<em>pilot</em></h1>
+                    </div>
+                </header>
+
+                <div class="stack">
+                    <div class="card">
+                        <div id="watcher-switch-row" class="switch-row engine-top" role="button" tabindex="0">
+                            <span id="engine-orbit" class="engine-orbit is-live" aria-hidden="true">
+                                <span class="sat-track"><span class="sat"></span></span>
+                                <svg class="ico"><use href="#i-bolt" /></svg>
+                            </span>
+                            <div class="row-copy">
+                                <strong>24/7 Auto-Claim</strong>
+                                <span id="watcher-sub-label">Watching MOON + HOT</span>
+                            </div>
+                            <button id="engine-toggle-watcher-btn" class="switch is-on" type="button" role="switch" aria-checked="true" aria-label="Toggle 24/7 Auto-Claim"></button>
+                        </div>
+
+                        <div id="engine-next" class="engine-next">
+                            <span class="label">Next scheduled claim</span>
+                            <strong id="engine-next-in" class="engine-next-in tnum"></strong>
+                            <span id="engine-next-time" class="engine-next-time tnum">&mdash;</span>
+                            <span id="engine-next-who" class="engine-next-who"></span>
+                        </div>
+
+                        <div class="divider"></div>
+
+                        <div class="readiness">
+                            <div class="readiness-head">
+                                <span class="label">System readiness</span>
+                                <span id="readiness-count" class="value-chip">0/3</span>
+                            </div>
+                            <ul class="check-list">
+                                <li id="perm-battery-row" class="check-item">
+                                    <span class="check-ico"><svg class="ico"><use href="#i-battery" /></svg></span>
+                                    <div class="check-copy"><strong>Unrestricted battery</strong><span>Keeps the watcher alive in Doze</span></div>
+                                    <button id="perm-battery-btn" class="pill-btn pill-gold" type="button">Allow</button>
+                                    <span class="ok-tag">On</span>
+                                </li>
+                                <li id="perm-notif-row" class="check-item">
+                                    <span class="check-ico"><svg class="ico"><use href="#i-bell" /></svg></span>
+                                    <div class="check-copy"><strong>Notifications</strong><span>Claim receipts &amp; alerts</span></div>
+                                    <button id="perm-notif-btn" class="pill-btn pill-gold" type="button">Allow</button>
+                                    <span class="ok-tag">On</span>
+                                </li>
+                                <li id="perm-alarm-row" class="check-item">
+                                    <span class="check-ico"><svg class="ico"><use href="#i-alarm" /></svg></span>
+                                    <div class="check-copy"><strong>Exact wake-ups</strong><span>Claims on time, not &ldquo;eventually&rdquo;</span></div>
+                                    <button id="perm-alarm-btn" class="pill-btn pill-gold" type="button">Allow</button>
+                                    <span class="ok-tag">On</span>
+                                </li>
+                            </ul>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-head">
+                            <div class="row-left">
+                                <span class="tile-ico"><svg class="ico"><use href="#i-clock" /></svg></span>
+                                <div class="row-copy"><strong>Human delay</strong><span>Random wait after a vault fills</span></div>
+                            </div>
+                            <span id="jitter-vis-range" class="value-chip tnum">1.6&ndash;28m</span>
+                        </div>
+                        <div id="jitter-seg" class="seg" role="radiogroup" aria-label="Delay preset">
+                            <span class="seg-thumb" aria-hidden="true"></span>
+                            <button type="button" class="seg-opt jitter-chip" role="radio" data-min="90" data-max="600">Quick</button>
+                            <button type="button" class="seg-opt jitter-chip" role="radio" data-min="95" data-max="1680">Natural</button>
+                            <button type="button" class="seg-opt jitter-chip" role="radio" data-min="300" data-max="2700">Casual</button>
+                        </div>
+                        <div id="jitter-chart" class="dist-chart" aria-hidden="true"></div>
+                        <div class="dist-legend tnum">
+                            <span>min <b id="jitter-min-label">1.6m</b></span>
+                            <span>typical <b id="jitter-peak-label">~11m</b></span>
+                            <span>max <b id="jitter-max-label">28m</b></span>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <div id="quiet-switch-row" class="switch-row" role="button" tabindex="0">
+                            <span class="tile-ico"><svg class="ico"><use href="#i-sleep" /></svg></span>
+                            <div class="row-copy">
+                                <strong>Sleep hours</strong>
+                                <span id="quiet-hours-title">Off</span>
+                            </div>
+                            <button id="quiet-toggle-btn" class="switch" type="button" role="switch" aria-checked="false" aria-label="Toggle Sleep Hours"></button>
+                        </div>
+                        <div id="day-track" class="day-track is-off" aria-hidden="true">
+                            <div id="day-window" class="day-window"></div>
+                            <div id="day-window-b" class="day-window hidden"></div>
+                            <div id="day-now" class="day-now"></div>
+                        </div>
+                        <div class="day-scale tnum" aria-hidden="true"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
+                        <div id="quiet-hours-presets" class="seg mt-12" role="radiogroup" aria-label="Sleep window">
+                            <span class="seg-thumb" aria-hidden="true"></span>
+                            <button type="button" class="seg-opt quiet-preset-chip" role="radio" data-start="23" data-end="6">23&ndash;06</button>
+                            <button type="button" class="seg-opt quiet-preset-chip" role="radio" data-start="1" data-end="6">01&ndash;06</button>
+                            <button type="button" class="seg-opt quiet-preset-chip" role="radio" data-start="2" data-end="7">02&ndash;07</button>
+                        </div>
+                    </div>
+
+                    <div id="log-drawer" class="card drawer">
+                        <button id="log-drawer-toggle" class="drawer-head" type="button" aria-expanded="false" aria-controls="log-drawer-body">
+                            <span class="tile-ico"><svg class="ico"><use href="#i-terminal" /></svg></span>
+                            <div class="row-copy">
+                                <strong>Engine log</strong>
+                                <span id="log-count-pill">0 events</span>
+                            </div>
+                            <svg class="ico drawer-chev" aria-hidden="true"><use href="#i-chevron" /></svg>
+                        </button>
+                        <div id="log-drawer-body" class="drawer-body">
+                            <div class="drawer-inner">
+                                <div class="drawer-pad">
+                                    <div class="drawer-toolbar">
+                                        <div class="chip-tabs is-small" role="tablist" aria-label="Log filter">
+                                            <button type="button" class="chip-tab log-filter active" data-log="all">All</button>
+                                            <button type="button" class="chip-tab log-filter" data-log="issues">Issues</button>
+                                        </div>
+                                        <button id="clear-logs-btn" class="pill-btn" type="button">Clear</button>
+                                    </div>
+                                    <div id="engine-log-box" class="console"></div>
+                                    <p class="console-foot">Secrets are redacted before anything is logged.</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ─────────── ACTIVITY ─────────── -->
+            <section id="panel-history" class="panel" data-panel="history" aria-label="Activity">
+                <header class="page-head">
+                    <div>
+                        <p id="activity-eyebrow" class="eyebrow">Harvest Moon</p>
+                        <h1 id="activity-head-title" class="page-title">Activity</h1>
+                    </div>
+                </header>
+
+                <div class="card">
+                    <div class="yield-top">
+                        <div>
+                            <span id="activity-chart-title" class="label">Est. 24h yield</span>
+                            <div class="yield-big tnum"><span id="act-daily-yield">0</span><small id="act-daily-sym">MOON</small></div>
+                        </div>
+                        <div class="yield-side">
+                            <span class="label">Claimed</span>
+                            <strong id="act-total-claimed" class="tnum">0</strong>
+                            <span id="act-claim-count">0 claims</span>
+                        </div>
+                    </div>
+                    <div class="chart-caption">
+                        <span id="activity-chart-caption" class="label">Claimed · last 7 days</span>
+                    </div>
+                    <div id="activity-chart-svg" class="chart"></div>
+                </div>
+
+                <div id="history-list" class="timeline"></div>
+            </section>
+
+            <!-- ─────────── SECURITY ─────────── -->
+            <section id="panel-security" class="panel" data-panel="security" aria-label="Security">
+                <header class="page-head">
+                    <div>
+                        <p class="eyebrow">On-device &middot; Local only</p>
+                        <h1 class="page-title">Security</h1>
+                    </div>
+                    <span id="sec-status-pill" class="badge badge-aurora">Protected</span>
+                </header>
+
+                <div class="stack">
+                    <div class="card">
+                        <div class="shield-hero">
+                            <div id="sec-shield-dial" class="shield-dial">
+                                <svg viewBox="0 0 72 72" aria-hidden="true">
+                                    <circle class="ring-track" cx="36" cy="36" r="33" />
+                                    <circle id="sec-score-ring" class="ring-fill" cx="36" cy="36" r="33" stroke-dasharray="207.345" stroke-dashoffset="207.345" />
+                                </svg>
+                                <span class="shield-ico"><svg class="ico" aria-hidden="true"><use href="#i-shield-check" /></svg></span>
+                            </div>
+                            <div class="shield-copy">
+                                <strong id="sec-keystore-title">Hardware Keystore</strong>
+                                <span id="sec-posture-label" class="tnum">6 / 6 layers active</span>
+                            </div>
+                        </div>
+                        <ul id="sec-layer-grid" class="layer-grid"></ul>
+                        <div id="sec-root-row" class="inline-alert hidden">
+                            <span>Root indicators detected &mdash; keys stay sealed, but this device is less trustworthy.</span>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <div id="sec-screen-shield-row" class="switch-row" role="button" tabindex="0">
+                            <span class="tile-ico"><svg class="ico"><use href="#i-eye-off" /></svg></span>
+                            <div class="row-copy">
+                                <strong>Screen shield</strong>
+                                <span>Block screenshots &amp; recording</span>
+                            </div>
+                            <button id="sec-screen-shield-btn" class="switch is-on" type="button" role="switch" aria-checked="true" aria-label="Toggle Screen Shield"></button>
+                        </div>
+                        <div class="divider"></div>
+                        <div id="sec-bio-lock-row" class="switch-row" role="button" tabindex="0">
+                            <span class="tile-ico"><svg class="ico"><use href="#i-lock" /></svg></span>
+                            <div class="row-copy">
+                                <strong>Biometric lock</strong>
+                                <span id="sec-bio-lock-sub">Fingerprint or PIN gate</span>
+                            </div>
+                            <button id="sec-bio-lock-btn" class="switch is-on" type="button" role="switch" aria-checked="true" aria-label="Toggle Biometric Lock"></button>
+                        </div>
+                        <div id="sec-set-lock-row" class="inline-alert hidden">
+                            <span>No device PIN set</span>
+                            <button id="sec-set-lock-btn" class="pill-btn pill-gold" type="button">Set PIN</button>
+                        </div>
+                        <div class="btn-row">
+                            <button id="sec-lock-now-btn" class="btn btn-ghost flex-1" type="button">
+                                <svg class="ico" aria-hidden="true"><use href="#i-lock" /></svg><span>Lock now</span>
+                            </button>
+                            <button id="sec-panic-shred-btn" class="btn btn-danger flex-1" type="button">
+                                <svg class="ico" aria-hidden="true"><use href="#i-trash" /></svg><span>Wipe all</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-head">
+                            <div class="row-left">
+                                <span class="tile-ico"><svg class="ico"><use href="#i-server" /></svg></span>
+                                <div class="row-copy">
+                                    <strong>NEAR RPC</strong>
+                                    <span id="rpc-active-label">FastNEAR</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div id="rpc-seg" class="seg" role="radiogroup" aria-label="RPC presets">
+                            <span class="seg-thumb" aria-hidden="true"></span>
+                            <button type="button" class="seg-opt rpc-chip" role="radio" data-rpc="https://free.rpc.fastnear.com" data-label="FastNEAR">FastNEAR</button>
+                            <button type="button" class="seg-opt rpc-chip" role="radio" data-rpc="https://rpc.mainnet.near.org" data-label="Official">Official</button>
+                            <button type="button" class="seg-opt rpc-chip" role="radio" data-rpc="https://near.lava.build" data-label="Lava">Lava</button>
+                        </div>
+                        <div style="margin-top: 8px;">
+                            <button id="rpc-custom-toggle" class="link-btn" type="button" aria-expanded="false" aria-controls="rpc-wrap">
+                                Custom HTTPS endpoint <svg class="ico" aria-hidden="true"><use href="#i-chevron" /></svg>
+                            </button>
+                            <div id="rpc-wrap" class="rpc-wrap">
+                                <div>
+                                    <form id="rpc-form" class="rpc-form">
+                                        <input id="set-rpc-url" class="input is-mono" type="url" inputmode="url" placeholder="https://…" autocomplete="off" autocapitalize="none" spellcheck="false" />
+                                        <button class="btn btn-primary" type="submit">Save</button>
+                                    </form>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <p class="fine-print">Signed <span id="sec-cert" class="mono">—</span><br />Keys are sealed by Android Keystore and never leave this device.</p>
+            </section>
+        </main>
+    </div>
+
+    <!-- Dock -->
+    <div class="dock-scrim" aria-hidden="true"></div>
+    <nav class="dock" role="tablist" aria-label="Navigation">
+        <span id="dock-pill" class="dock-pill" aria-hidden="true"></span>
+        <button class="dock-btn active" type="button" role="tab" data-tab="wallets" data-idx="0" aria-selected="true">
+            <span class="dock-ico"><svg class="ico" aria-hidden="true"><use href="#i-wallet" /></svg><span id="nav-ready-dot" class="dock-dot hidden"></span></span>
+            <span>Vaults</span>
+        </button>
+        <button class="dock-btn" type="button" role="tab" data-tab="engine" data-idx="1" aria-selected="false">
+            <span class="dock-ico"><svg class="ico" aria-hidden="true"><use href="#i-bolt" /></svg></span>
+            <span>Auto</span>
+        </button>
+        <button class="dock-btn" type="button" role="tab" data-tab="history" data-idx="2" aria-selected="false">
+            <span class="dock-ico"><svg class="ico" aria-hidden="true"><use href="#i-bars" /></svg></span>
+            <span>Activity</span>
+        </button>
+        <button class="dock-btn" type="button" role="tab" data-tab="security" data-idx="3" aria-selected="false">
+            <span class="dock-ico"><svg class="ico" aria-hidden="true"><use href="#i-shield" /></svg></span>
+            <span>Security</span>
+        </button>
+    </nav>
+
+    <!-- ═════════════ Sheets ═════════════ -->
+
+    <!-- Add wallet -->
+    <div id="add-sheet" class="sheet-backdrop" role="dialog" aria-modal="true" aria-labelledby="add-sheet-title" aria-hidden="true">
+        <div class="sheet">
+            <div class="sheet-grab"><div class="sheet-handle" aria-hidden="true"></div>
+                <span id="add-uni-tag" class="uni-tag"><svg class="ico" aria-hidden="true"><use href="#i-moon" /></svg><span>Harvest Moon</span></span>
+                <h3 id="add-sheet-title" class="sheet-title">Add a <em>wallet</em></h3>
+                <p class="sheet-sub">Read-only tracking starts instantly. You can turn on 24/7 next.</p>
+            </div>
+            <form id="add-form" class="sheet-body" autocomplete="off">
+                <div class="field">
+                    <div class="field-top">
+                        <label for="add-account-id" class="field-label">NEAR account</label>
+                        <button id="paste-account-btn" class="mini-btn" type="button">Paste</button>
+                    </div>
+                    <input id="add-account-id" class="input is-mono" type="text" placeholder="name.near or name.tg" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" required />
+                    <div class="helper-row">
+                        <div class="chips">
+                            <button type="button" class="mini-btn suffix-chip" data-suffix=".tg">.tg</button>
+                            <button type="button" class="mini-btn suffix-chip" data-suffix=".near">.near</button>
+                            <button type="button" id="clear-account-id-btn" class="mini-btn">Clear</button>
+                        </div>
+                        <span id="add-id-status" class="id-status"></span>
+                    </div>
+                </div>
+                <div class="field">
+                    <label for="add-account-name" class="field-label">Nickname <span class="muted">· optional</span></label>
+                    <input id="add-account-name" class="input" type="text" maxlength="48" placeholder="Main" autocomplete="off" />
+                </div>
+                <div class="sheet-actions">
+                    <button id="cancel-add-btn" class="btn btn-ghost" type="button">Cancel</button>
+                    <button id="add-submit-btn" class="btn btn-primary flex-1" type="submit">
+                        <svg class="ico" aria-hidden="true"><use href="#i-plus" /></svg><span>Add wallet</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Wallet options -->
+    <div id="wallet-menu-sheet" class="sheet-backdrop" role="dialog" aria-modal="true" aria-labelledby="menu-wallet-title" aria-hidden="true">
+        <div class="sheet">
+            <div class="sheet-grab"><div class="sheet-handle" aria-hidden="true"></div>
+                <h3 id="menu-wallet-title" class="sheet-title">Wallet</h3>
+                <p id="menu-wallet-id" class="sheet-sub mono"></p>
+            </div>
+            <div class="sheet-body">
+                <div class="menu-list">
+                    <button id="menu-open-browser" class="menu-item" type="button"><span class="menu-ico"><svg class="ico"><use href="#i-browser" /></svg></span>Open Vault Browser</button>
+                    <button id="menu-copy-id" class="menu-item" type="button"><span class="menu-ico"><svg class="ico"><use href="#i-copy" /></svg></span>Copy account ID</button>
+                    <button id="menu-rename" class="menu-item" type="button"><span class="menu-ico"><svg class="ico"><use href="#i-pencil" /></svg></span>Rename</button>
+                    <button id="menu-disable-auto" class="menu-item is-warn hidden" type="button"><span class="menu-ico"><svg class="ico"><use href="#i-pause" /></svg></span>Pause 24/7 &amp; wipe key</button>
+                    <button id="menu-remove" class="menu-item is-danger" type="button"><span class="menu-ico"><svg class="ico"><use href="#i-trash" /></svg></span>Remove wallet</button>
+                </div>
+                <button id="menu-close" class="btn btn-ghost btn-block" type="button" style="margin-top: 12px;">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Confirm / rename -->
+    <div id="action-sheet" class="sheet-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-title" aria-hidden="true">
+        <div class="sheet">
+            <div class="sheet-grab"><div class="sheet-handle" aria-hidden="true"></div>
+                <div id="modal-ico" class="sheet-hero-ico hidden"></div>
+                <h3 id="modal-title" class="sheet-title">Edit wallet</h3>
+                <p id="modal-desc" class="sheet-sub hidden"></p>
+            </div>
+            <div class="sheet-body">
+                <input id="modal-input" class="input hidden" type="text" maxlength="48" autocomplete="off" style="margin-bottom: 14px;" />
+                <div class="sheet-actions">
+                    <button id="modal-cancel" class="btn btn-ghost" type="button">Cancel</button>
+                    <button id="modal-confirm" class="btn btn-primary flex-1" type="button"><span class="hold-fill"></span><span id="modal-confirm-label">Confirm</span></button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Automate (enable 24/7) -->
+    <div id="enroll-sheet" class="sheet-backdrop" role="dialog" aria-modal="true" aria-labelledby="enroll-sheet-title" aria-hidden="true">
+        <div class="sheet">
+            <div class="sheet-grab"><div class="sheet-handle" aria-hidden="true"></div>
+                <span id="enroll-uni-tag" class="uni-tag"><svg class="ico" aria-hidden="true"><use href="#i-bolt" /></svg><span>Enable 24/7</span></span>
+                <h3 id="enroll-sheet-title" class="sheet-title">Automate wallet</h3>
+                <p id="enroll-sheet-sub" class="sheet-sub">Choose how Eclipse signs in to harvest for you.</p>
+            </div>
+            <div class="sheet-body">
+                <div class="option-cards" role="radiogroup" aria-label="Authentication mode">
+                    <button type="button" id="enroll-mode-session" class="option-card is-selected" role="radio" aria-checked="true" data-em="session">
+                        <span class="option-radio" aria-hidden="true"></span>
+                        <span class="option-title">Vault Browser <span class="rec-tag">Recommended</span></span>
+                        <span class="option-copy">Sign in once inside an isolated browser. Eclipse keeps that session &mdash; no key ever typed here.</span>
+                    </button>
+                    <button type="button" id="enroll-mode-key" class="option-card" role="radio" aria-checked="false" data-em="key">
+                        <span class="option-radio" aria-hidden="true"></span>
+                        <span class="option-title">Private key</span>
+                        <span class="option-copy">Paste a key or phrase. It&rsquo;s sealed by hardware Keystore, imported, then shredded.</span>
+                    </button>
+                </div>
+
+                <div id="enroll-pane-session" class="pane">
+                    <ol class="steps">
+                        <li class="step"><b>1</b><span id="enroll-step-1">Official Meteor</span></li>
+                        <li class="step"><b>2</b><span id="enroll-step-2">Sign in once</span></li>
+                        <li class="step"><b>3</b><span id="enroll-step-3">Auto-saved</span></li>
+                    </ol>
+                    <div class="sheet-actions" style="margin-top: 16px;">
+                        <button id="cancel-enroll-session-btn" class="btn btn-ghost" type="button">Later</button>
+                        <button id="enroll-session-btn" class="btn btn-aurora flex-1" type="button">
+                            <svg class="ico" aria-hidden="true"><use href="#i-browser" /></svg><span>Open Vault Browser</span>
+                        </button>
+                    </div>
+                </div>
+
+                <form id="enroll-form" class="pane hidden" autocomplete="off">
+                    <input id="enroll-wallet-id" type="hidden" />
+                    <div class="field">
+                        <div class="field-top">
+                            <label for="enroll-secret" class="field-label">Private key or recovery phrase</label>
+                            <div class="chips">
+                                <button id="paste-secret-btn" class="mini-btn" type="button">Paste</button>
+                                <button id="toggle-secret-vis" class="mini-btn" type="button"><span id="vis-label">Show</span></button>
+                            </div>
+                        </div>
+                        <textarea
+                            id="enroll-secret"
+                            class="textarea secret-masked"
+                            rows="3"
+                            placeholder="ed25519:…, 64-char hex, or 12/24 words"
+                            autocomplete="off"
+                            autocorrect="off"
+                            autocapitalize="off"
+                            spellcheck="false"
+                            required
+                        ></textarea>
+                        <div class="helper-row">
+                            <span id="secret-detect-pill" class="id-status">Sealed → imported → shredded</span>
+                        </div>
+                    </div>
+                    <p class="pane-note"><svg class="ico" aria-hidden="true"><use href="#i-shield-check" /></svg><span>Clipboard is scrubbed after sealing. The raw key is never stored or logged.</span></p>
+                    <div class="sheet-actions">
+                        <button id="cancel-enroll-btn" class="btn btn-ghost" type="button">Cancel</button>
+                        <button id="enroll-submit-btn" class="btn btn-primary flex-1" type="submit">
+                            <svg class="ico" aria-hidden="true"><use href="#i-key" /></svg><span>Seal &amp; start 24/7</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>

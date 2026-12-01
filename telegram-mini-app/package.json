@@ -1,0 +1,18 @@
+{
+    "type": "module",
+    "name": "meteor-harvest-moon-tgcloud",
+    "version": "1.0.0",
+    "private": true,
+    "scripts": {
+        "login": "tgcloud login",
+        "status": "tgcloud status",
+        "diff": "tgcloud diff",
+        "push": "tgcloud push",
+        "migrate": "tgcloud migrate",
+        "deploy": "tgcloud push",
+        "test": "node --test \"test/*.test.js\""
+    },
+    "devDependencies": {
+        "@tgcloud/cli": "^0.2.0"
+    }
+}

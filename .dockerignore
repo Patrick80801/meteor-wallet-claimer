@@ -1,0 +1,22 @@
+node_modules
+sessions
+hot wallet ref
+.git
+.env
+accounts.json
+accounts.json.*
+account-info.json
+account-info.json.*
+claims-log.json
+notify-state.json
+*.log
+*.zip
+*.bak*
+.*.tmp
+
+# tgcloud CLI state, including the Mini App deploy token (.tgcloud/credentials)
+**/.tgcloud
+
+# Android signing material is never needed by the claimer image
+android-app/keystore.properties
+**/*.jks
