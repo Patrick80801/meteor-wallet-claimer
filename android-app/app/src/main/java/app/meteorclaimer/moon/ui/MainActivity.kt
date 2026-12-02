@@ -9,6 +9,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.net.Uri
 import android.net.http.SslError
 import android.os.Build
@@ -18,6 +19,7 @@ import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
 import android.util.Log
+import android.util.TypedValue
 import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.ViewGroup
@@ -44,6 +46,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.descendants
 import app.meteorclaimer.moon.R
 import app.meteorclaimer.moon.core.NearMoonMath
 import app.meteorclaimer.moon.core.SecurityAudit
@@ -56,6 +59,7 @@ import app.meteorclaimer.moon.engine.MeteorAutomationJs
 import app.meteorclaimer.moon.engine.WebViewProfileHelper
 import app.meteorclaimer.moon.update.AppUpdater
 import app.meteorclaimer.moon.update.UpdateHost
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -115,6 +119,12 @@ class MainActivity : ComponentActivity(), UpdateHost {
     private var pendingOpenUpdateSheet = false
     private var uiPageReady = false
 
+    /** Last "covered by a native overlay" state sent to the page; null until the page has heard it. */
+    private var uiCoveredSent: Boolean? = null
+
+    /** Every native label with its sp size, to re-apply when the font or display size changes. */
+    private var nativeLabels: List<Pair<TextView, Float>> = emptyList()
+
     private val notifLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
         pushStateToUi()
     }
@@ -142,6 +152,8 @@ class MainActivity : ComponentActivity(), UpdateHost {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.decorView.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
         setContentView(R.layout.activity_main)
+        nativeLabels = findViewById<ViewGroup>(R.id.root_container).descendants
+            .filterIsInstance<TextView>().map { it to spSizeOf(it) }.toList()
 
         ServiceLocator.init(applicationContext)
         ClaimForegroundService.ensureChannels(applicationContext) // includes the "App updates" channel
@@ -252,6 +264,7 @@ class MainActivity : ComponentActivity(), UpdateHost {
         if (!DeviceAuthHelper.isDeviceSecure(this)) return
         isVaultLocked = true
         lockShieldOverlay.visibility = View.VISIBLE
+        syncUiCovered()
         if (triggerAuth) {
             triggerUnlockPrompt()
         }
@@ -275,6 +288,7 @@ class MainActivity : ComponentActivity(), UpdateHost {
             onSuccess = {
                 isVaultLocked = false
                 lockShieldOverlay.visibility = View.GONE
+                syncUiCovered()
                 pushStateToUi()
             },
             onError = {
@@ -310,6 +324,10 @@ class MainActivity : ComponentActivity(), UpdateHost {
                 useWideViewPort = true
                 loadWithOverviewMode = true
                 safeBrowsingEnabled = false
+                // Follow Android's font size. Set explicitly so onConfigurationChanged can update it.
+                textZoom = textZoomFor(resources.configuration)
+                // WebView raises sizes under 8px before it zooms them, which breaks the caps in styles.css.
+                minimumFontSize = 1
             }
             addJavascriptInterface(bridge, "AndroidBridge")
             webChromeClient = object : WebChromeClient() {
@@ -359,9 +377,11 @@ class MainActivity : ComponentActivity(), UpdateHost {
                 override fun onPageFinished(view: WebView?, url: String?) {
                     Log.i("MeteorUI", "UI ready: $url")
                     uiPageReady = true
+                    pushTextZoomToUi()
                     pushInsetsToUi()
                     pushStateToUi()
                     openUpdateSheetIfRequested()
+                    syncUiCovered(force = true)
                     if (bootSplash.visibility == View.VISIBLE) {
                         bootSplash.animate()
                             .alpha(0f)
@@ -390,6 +410,7 @@ class MainActivity : ComponentActivity(), UpdateHost {
         val current = uiWebView ?: return
         uiWebView = null
         uiPageReady = false
+        uiCoveredSent = null
         uiWebViewContainer.removeView(current)
         runCatching {
             current.stopLoading()
@@ -522,13 +543,57 @@ class MainActivity : ComponentActivity(), UpdateHost {
         wv.evaluateJavascript("window.__setAndroidInsets && window.__setAndroidInsets($topDp, $bottomDp);", null)
     }
 
+    /**
+     * Called whenever a native overlay (the lock screen or the wallet sign-in browser) opens or closes.
+     * While one covers the page, the page stops its timers and animations. Sends the page only changes
+     * unless [force] is set.
+     */
+    private fun syncUiCovered(force: Boolean = false) {
+        val locked = lockShieldOverlay.visibility == View.VISIBLE
+        val covered = locked || overlayContainer.visibility == View.VISIBLE
+        // Screen readers still read views that are only drawn over, such as the wallets behind the lock.
+        hideFromScreenReaders(uiWebViewContainer, covered)
+        hideFromScreenReaders(overlayContainer, locked)
+        val wv = uiWebView ?: return
+        if (!uiPageReady) return
+        if (!force && covered == uiCoveredSent) return
+        uiCoveredSent = covered
+        wv.evaluateJavascript("window.__setUiCovered && window.__setUiCovered($covered);", null)
+    }
+
+    private fun hideFromScreenReaders(view: View, hide: Boolean) {
+        view.importantForAccessibility =
+            if (hide) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+    }
+
+    private fun textZoomFor(config: Configuration): Int = (config.fontScale * 100f).roundToInt().coerceIn(50, 300)
+
+    /** The page caps its top bar, dial and dock text by this, since those have no room to grow. */
+    private fun pushTextZoomToUi() {
+        val wv = uiWebView ?: return
+        if (!uiPageReady) return
+        wv.evaluateJavascript("window.__setTextZoom && window.__setTextZoom(${wv.settings.textZoom / 100.0});", null)
+    }
+
+    private fun spSizeOf(label: TextView): Float {
+        val metrics = resources.displayMetrics
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            // Android 14+ scales large text less, so dividing by one factor doesn't give the sp back.
+            return TypedValue.deriveDimension(TypedValue.COMPLEX_UNIT_SP, label.textSize, metrics)
+        }
+        @Suppress("DEPRECATION")
+        return label.textSize / metrics.scaledDensity
+    }
+
     private fun setupBackNavigation() {
         onBackPressedDispatcher.addCallback(
             this,
             object : OnBackPressedCallback(true) {
                 override fun handleOnBackPressed() {
                     if (lockShieldOverlay.visibility == View.VISIBLE) {
-                        triggerUnlockPrompt()
+                        // The unlock prompt handles its own back press. Back on the lock screen itself
+                        // leaves the app, as on any other first screen; Unlock stays one tap away.
+                        moveTaskToBack(true)
                         return
                     }
                     if (overlayContainer.visibility == View.VISIBLE) {
@@ -666,6 +731,7 @@ class MainActivity : ComponentActivity(), UpdateHost {
         overlayContainer.translationY = 48f
         overlayContainer.visibility = View.VISIBLE
         overlayContainer.animate().alpha(1f).translationY(0f).setDuration(200).start()
+        syncUiCovered()
 
         val isHot = wallet.protocol == WalletAccount.PROTOCOL_HOT
         val url = if (enableOnSave && wallet.authMode == WalletAccount.AUTH_NONE) {
@@ -761,6 +827,7 @@ class MainActivity : ComponentActivity(), UpdateHost {
         activeBrowserWalletId = null
         enableSessionOnClose = false
         overlayContainer.visibility = View.GONE
+        syncUiCovered()
         vbProgress.visibility = View.GONE
         val vwv = vaultWebView ?: return
         vaultWebView = null
@@ -920,9 +987,31 @@ class MainActivity : ComponentActivity(), UpdateHost {
         (uiWebView ?: window.decorView).performHapticFeedback(code)
     }
 
+    /**
+     * Font size, display size, locale and fold/resize changes are handled here instead of restarting
+     * the activity (see configChanges in the manifest), so the page keeps its tab, open sheet and typed
+     * input, and a wallet sign-in isn't cut off.
+     */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // WebViews and labels take the font scale only once, when they're created.
+        val zoom = textZoomFor(newConfig)
+        uiWebView?.settings?.textZoom = zoom
+        vaultWebView?.settings?.textZoom = zoom
+        pushTextZoomToUi()
+        nativeLabels.forEach { (label, sp) -> label.textSize = sp }
+        // The page gets its insets in dp, which change with the display size.
+        ViewCompat.requestApplyInsets(findViewById(R.id.root_container))
+    }
+
     override fun onResume() {
         super.onResume()
         uiWebView?.onResume()
+        // onPause stops the sign-in overlay's status poll; restart it if the overlay is still open.
+        if (overlayContainer.visibility == View.VISIBLE && vaultWebView != null) {
+            sessionPollHandler.removeCallbacks(sessionPollRunnable)
+            sessionPollHandler.post(sessionPollRunnable)
+        }
         scrubClipboardIfSensitive(force = false)
 
         if (suppressNextBackgroundLock) {
