@@ -32,17 +32,25 @@
 :root {
     color-scheme: dark;
 
+    /* Android's font size (1 = 100%), set by native. The WebView already scales all text by it, and reading
+       text grows with it in full. Text with no room to spare multiplies its size by one of these, so it
+       stops growing sooner: bars, segments and the large serif titles at 150%, the dial at 110%. */
+    --text-zoom: 1;
+    --chrome-fit: min(1, 1.5 / var(--text-zoom));
+    --dial-fit: min(1, 1.1 / var(--text-zoom));
+
     /* Space */
     --bg: #05060b;
     --bg-2: #090b13;
     --sheet: #0d1019;
     --sheet-2: #121624;
 
-    /* Ink */
+    /* Ink. --text-3 and --text-4 set small text, so both keep at least 4.5:1 (WCAG AA)
+       on the background and on card surfaces. */
     --text-1: #f3f5fb;
     --text-2: rgba(228, 233, 246, 0.7);
-    --text-3: rgba(220, 227, 243, 0.46);
-    --text-4: rgba(220, 227, 243, 0.28);
+    --text-3: rgba(220, 227, 243, 0.62);
+    --text-4: rgba(220, 227, 243, 0.54);
 
     /* Hairlines & fills */
     --hair: rgba(255, 255, 255, 0.065);
@@ -161,6 +169,8 @@ button { cursor: pointer; }
 button:disabled { cursor: not-allowed; }
 :focus { outline: none; }
 :focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+/* Headings take focus only so screen readers announce a sheet or the gate as it opens. */
+.sheet-title[tabindex='-1']:focus-visible, .gate-title[tabindex='-1']:focus-visible { outline: none; }
 
 .svg-defs { position: absolute; width: 0; height: 0; overflow: hidden; pointer-events: none; }
 .ico {
@@ -270,6 +280,7 @@ body.gate-covered .dock-scrim { visibility: hidden; }
 .mark-dot.paused { background: var(--gold); }
 
 .uni-switch {
+    flex: 0 1 168px;
     position: relative; display: grid; grid-template-columns: 1fr 1fr;
     height: 42px; padding: 4px; border-radius: 999px;
     background: rgba(255, 255, 255, 0.035); border: 1px solid var(--hair-2);
@@ -286,11 +297,13 @@ body[data-protocol='hot'] .uni-thumb { transform: translateX(100%); }
 .uni-opt {
     position: relative; z-index: 1;
     display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-    padding: 0 12px; border: 0; background: none; border-radius: 999px;
-    color: var(--text-3); font-size: 13px; font-weight: 650; letter-spacing: 0.01em;
+    padding: 0 4px; border: 0; background: none; border-radius: 999px;
+    color: var(--text-3); font-size: calc(13px * var(--chrome-fit)); font-weight: 650; letter-spacing: 0.01em;
     transition: color 0.3s ease;
 }
 .uni-opt svg { width: 15px; height: 15px; }
+/* Android's largest display size leaves 320px, where the labels need the room more than the icons do. */
+@media (max-width: 350px) { .uni-opt svg { display: none; } }
 .uni-opt[aria-selected='true'] { color: var(--text-1); }
 .uni-opt[aria-selected='true'] svg { color: var(--accent-1); }
 
@@ -318,11 +331,11 @@ body[data-protocol='hot'] .uni-thumb { transform: translateX(100%); }
 .panel.active { display: block; }
 
 .page-head {
-    display: flex; align-items: flex-end; justify-content: space-between; gap: 12px;
+    display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px;
     margin: 8px 2px 18px;
 }
 .eyebrow {
-    margin: 0 0 4px; font-size: 10.5px; font-weight: 700;
+    margin: 0 0 4px; font-size: 11px; font-weight: 700;
     letter-spacing: 0.16em; text-transform: uppercase; color: var(--text-3);
 }
 .page-title {
@@ -415,27 +428,27 @@ body.has-ready-vaults .dial-disc {
         0 0 54px -6px var(--aurora-glow);
 }
 .dial-label {
-    font-size: 10px; font-weight: 700; letter-spacing: 0.2em; text-transform: uppercase;
+    font-size: calc(11px * var(--dial-fit)); font-weight: 700; letter-spacing: 0.13em; text-transform: uppercase;
     color: var(--text-3); margin-bottom: 2px;
 }
 body.has-ready-vaults .dial-label { color: var(--aurora-2); }
 .dial-balance {
     font-family: var(--serif); font-weight: 400; color: #fff;
-    font-size: 54px; line-height: 1; letter-spacing: -0.01em;
+    font-size: calc(54px * var(--dial-fit)); line-height: 1; letter-spacing: -0.01em;
     white-space: nowrap;
 }
-.dial-balance.is-long { font-size: 44px; }
-.dial-balance.is-xlong { font-size: 36px; }
+.dial-balance.is-long { font-size: calc(44px * var(--dial-fit)); }
+.dial-balance.is-xlong { font-size: calc(36px * var(--dial-fit)); }
 .dial-dec { font-size: 0.5em; color: var(--text-3); margin-left: 1px; }
 .dial-sym {
-    margin-top: 2px; font-size: 11px; font-weight: 700; letter-spacing: 0.22em;
+    margin-top: 2px; font-size: calc(11px * var(--dial-fit)); font-weight: 700; letter-spacing: 0.22em;
     color: var(--accent-2);
 }
 .dial-stream {
     margin-top: 10px; height: 24px; padding: 0 10px 0 9px; border-radius: 999px;
     display: inline-flex; align-items: center; gap: 6px;
     background: var(--accent-soft); border: 1px solid var(--accent-rim);
-    font-size: 12px; font-weight: 600; color: var(--accent-1);
+    font-size: calc(12px * var(--dial-fit)); font-weight: 600; color: var(--accent-1);
 }
 .stream-dot {
     width: 6px; height: 6px; border-radius: 50%; background: var(--accent-2);
@@ -474,7 +487,7 @@ body.has-ready-vaults .dial-label { color: var(--aurora-2); }
     content: ''; position: absolute; left: 0; top: 14px; bottom: 14px; width: 1px; background: var(--hair-2);
 }
 .readout-k {
-    font-size: 9.5px; font-weight: 700; letter-spacing: 0.18em; text-transform: uppercase; color: var(--text-4);
+    font-size: 11px; font-weight: 700; letter-spacing: 0.18em; text-transform: uppercase; color: var(--text-4);
 }
 .readout-v {
     font-size: 16px; font-weight: 650; letter-spacing: -0.01em; color: var(--text-1); white-space: nowrap;
@@ -520,13 +533,13 @@ body.has-ready-vaults .dial-label { color: var(--aurora-2); }
 }
 .empty-steps b {
     width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center;
-    font-size: 11px; color: var(--accent-1); border: 1px solid var(--accent-rim); background: var(--accent-soft);
+    font-size: calc(11px * var(--chrome-fit)); color: var(--accent-1); border: 1px solid var(--accent-rim); background: var(--accent-soft);
 }
 
 /* ───────────── Section head & chips ───────────── */
 
 .section-head {
-    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
     margin: 10px 2px 12px;
 }
 .section-title {
@@ -535,16 +548,16 @@ body.has-ready-vaults .dial-label { color: var(--aurora-2); }
 }
 .count-pill {
     font-family: var(--sans); font-size: 11.5px; font-weight: 700; color: var(--text-2);
-    min-width: 22px; height: 22px; padding: 0 7px; border-radius: 999px;
+    min-width: 22px; min-height: 22px; padding: 0 7px; border-radius: 999px;
     display: inline-grid; place-items: center;
     background: var(--fill-2); border: 1px solid var(--hair-2);
 }
 .chip-tabs {
-    display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px;
+    display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: 22px;
     background: rgba(0, 0, 0, 0.3); border: 1px solid var(--hair);
 }
 .chip-tab {
-    height: 28px; padding: 0 10px; border-radius: 999px;
+    min-width: 44px; min-height: 28px; padding: 0 10px; border-radius: 999px;
     border: 1px solid transparent; background: transparent;
     color: var(--text-3); font-size: 12px; font-weight: 650; white-space: nowrap;
     transition: background 0.2s, color 0.2s, border-color 0.2s;
@@ -552,7 +565,7 @@ body.has-ready-vaults .dial-label { color: var(--aurora-2); }
 .chip-tab .n { color: var(--text-4); margin-left: 4px; font-weight: 700; font-size: 11px; }
 .chip-tab.active { background: var(--accent-soft-2); border-color: var(--accent-rim); color: var(--text-1); }
 .chip-tab.active .n { color: var(--accent-2); }
-.chip-tabs.is-small .chip-tab { height: 26px; font-size: 11.5px; padding: 0 10px; }
+.chip-tabs.is-small .chip-tab { min-height: 26px; font-size: 11.5px; padding: 0 10px; }
 
 /* ───────────── Cards ───────────── */
 
@@ -583,7 +596,7 @@ body.has-ready-vaults .dial-label { color: var(--aurora-2); }
 .row-copy span { display: block; margin-top: 2px; font-size: 12.5px; color: var(--text-3); }
 
 .value-chip {
-    flex: none; height: 26px; padding: 0 10px; border-radius: 999px;
+    flex: none; min-height: 26px; padding: 0 10px; border-radius: 999px;
     display: inline-flex; align-items: center;
     font-size: 12px; font-weight: 700; color: var(--accent-1);
     background: var(--accent-soft); border: 1px solid var(--accent-rim);
@@ -592,7 +605,7 @@ body.has-ready-vaults .dial-label { color: var(--aurora-2); }
 .value-chip.is-gold { color: var(--gold); background: var(--gold-soft); border-color: var(--gold-rim); }
 
 .label {
-    display: block; font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--text-4);
+    display: block; font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-4);
 }
 
 /* ───────────── Buttons ───────────── */
@@ -600,15 +613,16 @@ body.has-ready-vaults .dial-label { color: var(--aurora-2); }
 .btn {
     position: relative; overflow: hidden;
     display: inline-flex; align-items: center; justify-content: center; gap: 7px;
-    height: 44px; padding: 0 16px; border-radius: 15px; border: 1px solid transparent;
-    font-size: 14px; font-weight: 650; letter-spacing: 0.005em; white-space: nowrap;
+    min-height: 44px; padding: 4px 16px; border-radius: 15px; border: 1px solid transparent;
+    font-size: 14px; font-weight: 650; letter-spacing: 0.005em; text-align: center;
     transition: transform 0.14s var(--ease-out), opacity 0.2s, background 0.2s, border-color 0.2s, color 0.2s;
 }
 .btn svg { width: 16px; height: 16px; flex: none; }
 .btn:active:not(:disabled) { transform: scale(0.965); }
 .btn:disabled { opacity: 0.42; }
-.btn-lg { height: 54px; border-radius: 18px; font-size: 15px; }
-.btn-sm { height: 40px; padding: 0 13px; border-radius: 13px; font-size: 13px; }
+/* Sizes are min-heights and labels may wrap, so large Android font sizes grow a button instead of clipping it. */
+.btn-lg { min-height: 54px; border-radius: 18px; font-size: 15px; }
+.btn-sm { min-height: 44px; padding: 4px 13px; border-radius: 13px; font-size: 13px; }
 .btn-block { width: 100%; }
 .flex-1 { flex: 1; min-width: 0; }
 
@@ -635,7 +649,7 @@ body.has-ready-vaults .dial-label { color: var(--aurora-2); }
 .btn-danger { color: var(--rose); background: var(--rose-soft); border-color: var(--rose-rim); }
 
 .pill-btn {
-    flex: none; height: 32px; padding: 0 13px; border-radius: 999px;
+    flex: none; min-height: 32px; padding: 0 13px; border-radius: 999px;
     border: 1px solid var(--hair-3); background: var(--fill-2);
     font-size: 12px; font-weight: 700; color: var(--text-1);
     transition: transform 0.14s var(--ease-out);
@@ -691,7 +705,7 @@ body.has-ready-vaults .dial-label { color: var(--aurora-2); }
 .seg-opt {
     position: relative; z-index: 1; height: 36px; padding: 0 6px;
     border: 0; background: none; border-radius: 11px;
-    font-size: 13px; font-weight: 650; color: var(--text-3);
+    font-size: calc(13px * var(--chrome-fit)); font-weight: 650; color: var(--text-3);
     transition: color 0.25s ease;
 }
 .seg-opt.active { color: var(--text-1); }
@@ -760,7 +774,7 @@ body.has-ready-vaults .dial-label { color: var(--aurora-2); }
 
 .badge {
     flex: none; display: inline-flex; align-items: center; gap: 5px;
-    height: 26px; padding: 0 10px; border-radius: 999px; border: 1px solid transparent;
+    min-height: 26px; padding: 0 10px; border-radius: 999px; border: 1px solid transparent;
     font-size: 11.5px; font-weight: 700; letter-spacing: 0.01em; white-space: nowrap;
 }
 .badge svg { width: 11px; height: 11px; }
@@ -826,9 +840,10 @@ body.has-ready-vaults .dial-label { color: var(--aurora-2); }
 .w-alert.is-err { color: #ffd0d8; background: var(--rose-soft); border-color: var(--rose-rim); }
 .w-alert.is-err svg { color: var(--rose); }
 
-.w-actions { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
+.w-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; }
+.w-actions .flex-1 { min-width: min-content; }
 .more-btn {
-    flex: none; width: 42px; height: 42px; border-radius: 14px; padding: 0;
+    flex: none; width: 44px; height: 44px; border-radius: 14px; padding: 0;
     display: grid; place-items: center;
     border: 1px solid var(--hair-2); background: var(--fill-1); color: var(--text-2);
     transition: transform 0.14s var(--ease-out), background 0.2s;
@@ -865,7 +880,7 @@ body.has-ready-vaults .dial-label { color: var(--aurora-2); }
     margin-top: 16px; padding: 13px 14px; border-radius: 16px;
     background: rgba(0, 0, 0, 0.28); border: 1px solid var(--hair);
 }
-.engine-next-time { font-family: var(--serif); font-size: 26px; line-height: 1; color: var(--text-1); }
+.engine-next-time { font-family: var(--serif); font-size: calc(26px * var(--chrome-fit)); line-height: 1; color: var(--text-1); }
 .engine-next-in {
     grid-column: 2; grid-row: 2; align-self: center;
     font-size: 12.5px; font-weight: 700; color: var(--accent-1);
@@ -910,7 +925,7 @@ body.has-ready-vaults .dial-label { color: var(--aurora-2); }
 }
 .day-track.is-off .day-window { opacity: 0.55; background: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.1) 0 4px, rgba(255, 255, 255, 0.03) 4px 8px); border-color: rgba(255, 255, 255, 0.18); }
 .day-now { position: absolute; top: -2px; bottom: -2px; width: 2px; margin-left: -1px; background: var(--text-1); box-shadow: 0 0 8px rgba(255, 255, 255, 0.6); }
-.day-scale { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--text-4); font-weight: 600; }
+.day-scale { display: flex; justify-content: space-between; font-size: 11px; color: var(--text-4); font-weight: 600; }
 
 /* Drawer */
 .drawer { padding: 0; }
@@ -947,7 +962,7 @@ body.has-ready-vaults .dial-label { color: var(--aurora-2); }
 
 /* ───────────── Activity ───────────── */
 
-.yield-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.yield-top { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .yield-big { margin-top: 6px; font-family: var(--serif); font-size: 44px; line-height: 0.95; color: var(--text-1); }
 .yield-big small { font-family: var(--sans); font-size: 12px; font-weight: 700; letter-spacing: 0.18em; color: var(--accent-2); margin-left: 4px; }
 .yield-side { text-align: right; }
@@ -995,10 +1010,15 @@ body.has-ready-vaults .dial-label { color: var(--aurora-2); }
 .shield-dial.is-warn .shield-ico { color: var(--gold); background: var(--gold-soft); }
 .shield-dial.is-alert .shield-ico { color: var(--rose); background: var(--rose-soft); }
 .shield-ico svg { width: 22px; height: 22px; }
-.shield-copy strong { display: block; font-family: var(--serif); font-weight: 400; font-size: 25px; line-height: 1.05; }
+.shield-copy strong { display: block; font-family: var(--serif); font-weight: 400; font-size: calc(25px * var(--chrome-fit)); line-height: 1.05; }
 .shield-copy span { display: block; margin-top: 4px; font-size: 12.5px; color: var(--text-2); }
 
-.layer-grid { list-style: none; margin: 16px 0 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+/* Two columns while a tile's longest word fits (45px of icon and padding, plus 56px of text at 100%),
+   else one. em wouldn't do: it ignores Android's text zoom. */
+.layer-grid {
+    list-style: none; margin: 16px 0 0; padding: 0; display: grid; gap: 8px;
+    grid-template-columns: repeat(auto-fit, minmax(max(45px + 56px * var(--text-zoom), 50% - 5px), 1fr));
+}
 .layer {
     display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 8px 10px; border-radius: 12px;
     font-size: 12.5px; font-weight: 600; color: var(--text-3);
@@ -1041,7 +1061,7 @@ body.has-ready-vaults .dial-label { color: var(--aurora-2); }
 .helper-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; }
 .chips { display: inline-flex; align-items: center; gap: 6px; }
 .mini-btn {
-    height: 30px; padding: 0 11px; border-radius: 999px;
+    min-width: 44px; min-height: 30px; padding: 0 11px; border-radius: 999px;
     border: 1px solid var(--hair-3); background: var(--fill-2);
     font-size: 12px; font-weight: 650; color: var(--text-2);
     transition: transform 0.14s var(--ease-out);
@@ -1080,7 +1100,7 @@ body.has-ready-vaults .dial-label { color: var(--aurora-2); }
     position: relative; z-index: 1;
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
     border: 0; background: none; border-radius: 18px; padding: 0;
-    color: var(--text-3); font-size: 10.5px; font-weight: 650; letter-spacing: 0.03em;
+    color: var(--text-3); font-size: calc(11px * var(--chrome-fit)); font-weight: 650; letter-spacing: 0.03em;
     transition: color 0.25s ease;
 }
 .dock-ico { position: relative; display: grid; place-items: center; transition: transform 0.36s var(--ease-spring); }
@@ -1181,7 +1201,7 @@ body.sheet-open .toast.is-visible { transform: translate(-50%, 0) scale(1); }
 
 .uni-tag {
     display: inline-flex; align-items: center; gap: 6px; margin-bottom: 10px;
-    height: 26px; padding: 0 10px 0 8px; border-radius: 999px;
+    min-height: 26px; padding: 0 10px 0 8px; border-radius: 999px;
     background: var(--accent-soft); border: 1px solid var(--accent-rim);
     font-size: 11.5px; font-weight: 700; color: var(--accent-1); letter-spacing: 0.02em;
 }
@@ -1202,9 +1222,9 @@ body.sheet-open .toast.is-visible { transform: translate(-50%, 0) scale(1); }
 }
 .option-card.is-selected { border-color: var(--accent-rim); background: var(--accent-soft); }
 .option-card.is-selected .option-radio { border-color: var(--accent-2); box-shadow: inset 0 0 0 4px var(--sheet-2), inset 0 0 0 10px var(--accent-2); }
-.option-title { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 700; }
+.option-title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 15px; font-weight: 700; }
 .option-copy { font-size: 12.5px; color: var(--text-3); line-height: 1.45; }
-.rec-tag { font-size: 10px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--aurora-2); padding: 2px 7px; border-radius: 999px; background: var(--aurora-soft); border: 1px solid var(--aurora-rim); }
+.rec-tag { font-size: 11px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--aurora-2); padding: 2px 7px; border-radius: 999px; background: var(--aurora-soft); border: 1px solid var(--aurora-rim); }
 
 .steps { list-style: none; margin: 16px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .step {
@@ -1214,7 +1234,7 @@ body.sheet-open .toast.is-visible { transform: translate(-50%, 0) scale(1); }
 }
 .step b {
     width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center;
-    font-size: 11px; color: var(--accent-1); background: var(--accent-soft); border: 1px solid var(--accent-rim);
+    font-size: calc(11px * var(--chrome-fit)); color: var(--accent-1); background: var(--accent-soft); border: 1px solid var(--accent-rim);
 }
 .pane { margin-top: 16px; }
 .pane-note { display: flex; gap: 8px; margin: 2px 0 14px; font-size: 12px; color: var(--text-3); line-height: 1.45; }
@@ -1271,13 +1291,13 @@ body.sheet-open .toast.is-visible { transform: translate(-50%, 0) scale(1); }
 .gate-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .wordmark { display: inline-flex; align-items: center; gap: 10px; }
 .wordmark svg { width: 38px; height: 38px; }
-.wordmark span { font-family: var(--serif); font-style: italic; font-size: 30px; line-height: 1; letter-spacing: -0.01em; }
+.wordmark span { font-family: var(--serif); font-style: italic; font-size: calc(30px * var(--chrome-fit)); line-height: 1; letter-spacing: -0.01em; }
 .engine-pill {
-    display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 13px 0 11px; border-radius: 999px;
+    display: inline-flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 13px 0 11px; border-radius: 999px;
     background: rgba(255, 255, 255, 0.04); border: 1px solid var(--hair-2);
-    font-size: 12px; font-weight: 650; color: var(--text-2);
+    font-size: calc(12px * var(--chrome-fit)); font-weight: 650; color: var(--text-2);
 }
-.pulse-dot { position: relative; width: 8px; height: 8px; border-radius: 50%; background: var(--aurora-2); }
+.pulse-dot { position: relative; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--aurora-2); }
 .pulse-dot::after {
     content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 1px solid var(--aurora-2);
     animation: ping 2.2s var(--ease-out) infinite;
@@ -1394,7 +1414,7 @@ body.sheet-open .toast.is-visible { transform: translate(-50%, 0) scale(1); }
 
 .orbit-body { min-width: 0; display: flex; flex-direction: column; }
 .orbit-top { display: flex; align-items: center; gap: 8px; }
-.orbit-name { font-family: var(--serif); font-weight: 400; font-size: 25px; line-height: 1.05; }
+.orbit-name { font-family: var(--serif); font-weight: 400; font-size: calc(25px * var(--chrome-fit)); line-height: 1.05; }
 .orbit-sub { margin-top: 2px; font-size: 11px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--text-3); }
 .orbit-bal { margin-top: 10px; font-size: 22px; font-weight: 650; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .orbit-bal small { font-size: 11px; font-weight: 700; letter-spacing: 0.14em; margin-left: 5px; }
@@ -1403,8 +1423,8 @@ body.sheet-open .toast.is-visible { transform: translate(-50%, 0) scale(1); }
 .orbit-meta { margin-top: 3px; font-size: 12px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .orbit-card .ready-chip { position: absolute; top: 14px; right: 14px; }
 .ready-chip {
-    height: 22px; padding: 0 8px; border-radius: 999px; display: inline-flex; align-items: center; gap: 5px;
-    font-size: 10.5px; font-weight: 800; letter-spacing: 0.04em;
+    min-height: 22px; padding: 0 8px; border-radius: 999px; display: inline-flex; align-items: center; gap: 5px;
+    font-size: calc(11px * var(--chrome-fit)); font-weight: 800; letter-spacing: 0.04em;
     color: var(--aurora-2); background: var(--aurora-soft); border: 1px solid var(--aurora-rim);
 }
 .ready-chip::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
@@ -1544,6 +1564,35 @@ body.sheet-open .toast.is-visible { transform: translate(-50%, 0) scale(1); }
 .update-note.is-error { color: #ffc2cc; }
 .update-note.is-error svg { color: var(--rose); }
 .update-page-btn { display: flex; margin: 10px auto 0; }
+
+/* ───────────── Touch targets ───────────── */
+
+/* Small controls keep their look but take taps from a 44px-tall area centred on them. Each area
+   stays inside the gaps around its control, so none of them covers a neighbour. */
+:is(.uni-opt, .seg-opt, .chip-tab, .pill-btn, .mini-btn, .link-btn, .w-acct) { position: relative; }
+:is(.uni-opt, .seg-opt, .chip-tab, .pill-btn, .mini-btn, .link-btn, .w-acct)::after {
+    content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 44px; margin-top: -22px;
+}
+/* The round top-bar buttons are 42px: one more pixel on every side (inset starts inside the 1px border). */
+:is(.mark-btn, .icon-btn) { position: relative; }
+:is(.mark-btn, .icon-btn)::after { content: ''; position: absolute; inset: -2px; }
+
+/* ───────────── Resting motion ───────────── */
+
+/* Under an open sheet the page is dimmed and inert, and under native's lock screen or sign-in
+   browser it isn't visible at all, so its looping animations hold still instead of using the GPU.
+   They carry on from the same frame once uncovered. */
+body.sheet-open :is(.cosmos, .gate, .shell, .dock),
+body.sheet-open :is(.cosmos, .gate, .shell, .dock)::before,
+body.sheet-open :is(.cosmos, .gate, .shell, .dock)::after,
+body.sheet-open :is(.cosmos, .gate, .shell, .dock) *,
+body.sheet-open :is(.cosmos, .gate, .shell, .dock) *::before,
+body.sheet-open :is(.cosmos, .gate, .shell, .dock) *::after,
+body.is-covered *,
+body.is-covered *::before,
+body.is-covered *::after {
+    animation-play-state: paused !important;
+}
 
 /* ───────────── Reduced motion ───────────── */
 

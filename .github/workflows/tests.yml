@@ -1,0 +1,71 @@
+# Runs the repo's three test suites on pushes to main and on pull requests.
+# Uses no secrets: nothing here signs, builds release APKs or publishes.
+name: Tests
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+  pull_request:
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  claimer:
+    name: Node claimer
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          # `node --test "test/*.test.js"` expands the glob itself, which needs Node 21+.
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+        env:
+          # The tests never launch a browser.
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+      - run: npm test
+
+  mini-app:
+    name: Harvest Moon Mini App
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: telegram-mini-app
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      # The real tgcloud/lib/workerSecrets.js is gitignored. The empty template exercises the
+      # "no built-in worker" path, and the tests mock the SDK, so nothing needs installing.
+      - name: Use the secrets template
+        run: cp workerSecrets.example.js tgcloud/lib/workerSecrets.js
+      - run: npm test
+
+  eclipse:
+    name: Eclipse (Android) unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: android-app
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v6
+      - run: ./gradlew :app:testDebugUnitTest --console=plain

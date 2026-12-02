@@ -119,6 +119,7 @@ const state = {
         available: null,
     },
     updateNoticeShown: false,
+    uiCovered: false, // native lock screen or sign-in browser is over the page
     clockOffsetMs: 0,
     syncing: false,
     walletFilter: 'all',
@@ -322,6 +323,12 @@ window.__setAndroidInsets = (topDp, bottomDp) => {
     playGateIntro();
 };
 
+// Android's font size as a factor (1 = normal). The WebView already scales all text by it; styles.css
+// uses this to cap the text that has no room to grow.
+window.__setTextZoom = (zoom) => {
+    if (zoom > 0) document.documentElement.style.setProperty('--text-zoom', String(zoom));
+};
+
 window.__onNativeStateUpdated = (data) => {
     if (!data) return;
     applyState(data);
@@ -335,6 +342,22 @@ window.__showNativeToast = (msg, isError = false) => {
 window.__openUpdateSheet = () => {
     refreshFromNative();
     openUpdateSheet();
+};
+
+// Native's lock screen or sign-in browser now covers the page (or stopped covering it). Nothing
+// here can be seen meanwhile, so the tickers stop and CSS animations pause. This doesn't go
+// through the visibilitychange path, which also clears a half-typed enroll secret.
+window.__setUiCovered = (covered) => {
+    const next = Boolean(covered);
+    if (next === state.uiCovered) return;
+    state.uiCovered = next;
+    setClass(document.body, 'is-covered', next);
+    if (next) {
+        stopTickers();
+    } else if (!document.hidden) {
+        startTickers();
+        tickSlow();
+    }
 };
 
 window.__closeAnyOpenSheet = () => {
@@ -699,6 +722,8 @@ function openUniverseGate() {
     gate.classList.add('is-open', 'is-intro');
     gate.setAttribute('aria-hidden', 'false');
     document.body.classList.add('gate-open');
+    syncInert();
+    if (!topSheet()) focusHeading($('gate-heading'));
     playGateIntro();
     clearTimeout(gateCoverTimer);
     gateCoverTimer = setTimeout(() => {
@@ -720,6 +745,11 @@ function enterUniverse(proto, { instant = false } = {}) {
     renderChrome();
     renderPanelNow(state.tab);
     gate.classList.remove('is-open', 'is-intro');
+    const gateHadFocus = gate.contains(document.activeElement);
+    syncInert();
+    // The universe pill is what opens the gate, so focus goes back there (before aria-hidden,
+    // which Chrome refuses to apply over a focused element).
+    if (gateHadFocus) tryFocus($('universe-pill-btn'));
     gate.setAttribute('aria-hidden', 'true');
     if (instant) {
         gate.classList.add('is-gone');
@@ -1361,7 +1391,7 @@ function jitterChartSvg(d) {
     const ticks = [0, 15, 30, 45].map((m) => {
         const x = xOf(m * 60);
         const anchor = m === 0 ? 'start' : m === 45 ? 'end' : 'middle';
-        return `<text x="${x.toFixed(1)}" y="${H}" font-size="9.5" fill="rgba(220,227,243,.32)" text-anchor="${anchor}" font-weight="600">${m}m</text>`;
+        return `<text x="${x.toFixed(1)}" y="${H}" font-size="11" fill="rgba(220,227,243,.54)" text-anchor="${anchor}" font-weight="600">${m}m</text>`;
     }).join('');
     return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
         <line x1="0" y1="${base}" x2="${W}" y2="${base}" stroke="rgba(255,255,255,.08)" />
@@ -2018,12 +2048,55 @@ function noteJustUpdated() {
 
 /* ───────────── Sheets ───────────── */
 
-let lastFocus = null;
+// What had focus when each open sheet opened, so closing the sheet can hand focus back.
+const sheetOpeners = new Map();
+
+/** The sheet drawn on top. All sheets share one z-index, so the open one latest in the DOM wins. */
+function topSheet() {
+    const open = document.querySelectorAll('.sheet-backdrop.is-open');
+    return open.length ? open[open.length - 1] : null;
+}
+
+/**
+ * Only the top layer takes taps, focus and screen-reader attention. The app and dock are inert
+ * under the gate or a sheet, the gate under a sheet, and a sheet under another sheet. Closed
+ * sheets stay inert while they slide away.
+ */
+function syncInert() {
+    const top = topSheet();
+    for (const el of [$('app'), document.querySelector('.dock')]) {
+        if (el) el.inert = Boolean(top) || state.gateOpen;
+    }
+    const gate = $('universe-gate');
+    if (gate) gate.inert = Boolean(top) || !state.gateOpen;
+    document.querySelectorAll('.sheet-backdrop').forEach((el) => { el.inert = el !== top; });
+}
+
+/** Focus `el` if it can still take focus; returns whether it did. */
+function tryFocus(el) {
+    if (!el || el === document.body || !el.isConnected || el.closest('[inert]')) return false;
+    try { el.focus({ preventScroll: true }); } catch { return false; }
+    return document.activeElement === el;
+}
+
+/** Move focus to a dialog's heading, so screen readers announce what just opened. */
+function focusHeading(heading) {
+    if (!heading) return;
+    heading.setAttribute('tabindex', '-1');
+    tryFocus(heading);
+}
+
+/** Focus the heading of whatever is on top now: a sheet, else the gate if it's showing. */
+function focusTopLayer() {
+    const top = topSheet();
+    if (top) focusHeading(top.querySelector('.sheet-title'));
+    else if (state.gateOpen) focusHeading($('gate-heading'));
+}
 
 function openSheet(id) {
     const el = $(id);
     if (!el) return;
-    lastFocus = document.activeElement;
+    if (!el.classList.contains('is-open')) sheetOpeners.set(id, document.activeElement);
     const sheet = el.querySelector('.sheet');
     if (sheet) {
         sheet.style.transform = '';
@@ -2032,21 +2105,31 @@ function openSheet(id) {
     el.classList.add('is-open');
     el.setAttribute('aria-hidden', 'false');
     document.body.classList.add('sheet-open');
+    syncInert();
+    if (el === topSheet() && !el.contains(document.activeElement)) focusHeading(el.querySelector('.sheet-title'));
 }
 
 function closeSheet(id) {
     const el = $(id);
     if (!el) return;
-    if (document.activeElement && el.contains(document.activeElement)) document.activeElement.blur?.();
+    const wasOpen = el.classList.contains('is-open');
+    const active = document.activeElement;
+    const hadFocus = Boolean(active && el.contains(active));
+    if (hadFocus) active.blur?.();
     const sheet = el.querySelector('.sheet');
     if (sheet) sheet.style.transform = '';
     el.style.removeProperty('--scrim');
     el.classList.remove('is-open', 'is-dragging');
     el.setAttribute('aria-hidden', 'true');
     setClass(document.body, 'sheet-open', anySheetOpen());
-    if (lastFocus && document.body.contains(lastFocus) && !anySheetOpen()) {
-        try { lastFocus.focus({ preventScroll: true }); } catch { /* ignore */ }
-    }
+    syncInert();
+    const opener = sheetOpeners.get(id);
+    sheetOpeners.delete(id);
+    if (!wasOpen) return;
+    tickSlow();
+    // Hand focus back only if it was in this sheet or nowhere; otherwise something else already took it.
+    const nowhere = !document.activeElement || document.activeElement === document.body;
+    if ((hadFocus || nowhere) && !tryFocus(opener)) focusTopLayer();
 }
 
 function setupSheetDrag(backdropId, onDismiss) {
@@ -2790,24 +2873,25 @@ function setupEvents() {
         if (document.hidden) {
             clearEnrollSecret();
             stopTickers();
-        } else {
+        } else if (!state.uiCovered) {
             startTickers();
             tickSlow();
         }
     });
 }
 
-/* ───────────── Tickers (paused while hidden) ───────────── */
+/* ───────────── Tickers (paused while hidden, covered or behind a sheet) ───────────── */
 
 let fastTimer = null;
 let slowTimer = null;
 
 function tickFast() {
-    if (state.gateOpen || state.tab !== 'wallets') return;
+    if (state.gateOpen || state.tab !== 'wallets' || anySheetOpen()) return;
     tickHeroStream();
 }
 
 function tickSlow() {
+    if (anySheetOpen()) return; // closeSheet catches up
     const t = nowMs();
     renderChrome(t);
     if (state.gateOpen) {
@@ -2872,6 +2956,7 @@ setupEvents();
 refreshFromNative();
 if (!shouldShowGateOnLaunch(buildLaunchContext())) enterUniverse(state.protocol, { instant: true });
 renderGate();
+syncInert();
 startTickers();
 // Inside the APK the intro waits for native's first insets push (splash hand-off); else play now.
 // The class is added here (not in HTML) so a script failure can never leave the gate invisible.
