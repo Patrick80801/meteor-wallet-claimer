@@ -24,8 +24,17 @@ android {
         applicationId = "app.meteorclaimer.moon"
         minSdk = 26
         targetSdk = 34
-        versionCode = 4
-        versionName = "2.1.0"
+        versionCode = 5
+        versionName = "2.2.0"
+
+        // In-app updates: the GitHub repository ("owner/name") whose releases carry Eclipse APKs.
+        // Release builds check it, then verify each APK's checksum and signing key before installing.
+        // Set it to "" to turn the updater off (debug builds never use it).
+        buildConfigField("String", "UPDATE_REPO", "\"zunem001/meteor-wallet-claimer\"")
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     signingConfigs {
@@ -77,4 +86,6 @@ dependencies {
     implementation("androidx.webkit:webkit:1.12.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     testImplementation("junit:junit:4.13.2")
+    // Real org.json for JVM unit tests (android.jar only ships stubs).
+    testImplementation("org.json:json:20240303")
 }

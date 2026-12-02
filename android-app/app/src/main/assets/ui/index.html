@@ -107,6 +107,7 @@
         <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8Z" /></symbol>
         <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2" /><rect x="9" y="9" width="6" height="6" rx="1" /><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3" /></symbol>
         <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 2 10 5-10 5L2 7l10-5Z" /><path d="m2 17 10 5 10-5M2 12l10 5 10-5" /></symbol>
+        <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11" /><path d="m7 10 5 5 5-5" /><path d="M5 20h14" /></symbol>
         <symbol id="i-wifi-off" viewBox="0 0 24 24"><path d="M12 20h.01M8.5 16.4a5 5 0 0 1 7 0M5 12.9a10 10 0 0 1 5.2-2.8M19 12.9a10 10 0 0 0-2.1-1.6M2 8.8a15 15 0 0 1 4.2-2.6M22 8.8A15 15 0 0 0 11 5M2 2l20 20" /></symbol>
     </svg>
 
@@ -224,6 +225,16 @@
         <main>
             <!-- ─────────── VAULTS ─────────── -->
             <section id="panel-wallets" class="panel active" data-panel="wallets" aria-label="Vaults">
+                <button id="update-banner" class="update-banner hidden" type="button" aria-haspopup="dialog" aria-controls="update-sheet">
+                    <span class="update-banner-ico" aria-hidden="true"><svg class="ico"><use href="#i-download" /></svg></span>
+                    <span class="update-banner-copy">
+                        <strong id="update-banner-title">Eclipse update ready</strong>
+                        <span id="update-banner-sub">See what&rsquo;s new</span>
+                    </span>
+                    <span class="update-banner-go" aria-hidden="true"><svg class="ico"><use href="#i-arrow" /></svg></span>
+                    <span class="update-banner-track" aria-hidden="true"><span id="update-banner-fill" class="update-fill"></span></span>
+                </button>
+
                 <div id="hero" class="hero">
                     <div id="hero-dial" class="dial">
                         <div id="dial-corona" class="dial-corona" aria-hidden="true"></div>
@@ -568,6 +579,27 @@
                             </div>
                         </div>
                     </div>
+
+                    <div id="upd-card" class="card">
+                        <div class="card-head upd-head">
+                            <div class="row-left">
+                                <span id="upd-tile" class="tile-ico"><svg class="ico"><use href="#i-download" /></svg></span>
+                                <div class="row-copy">
+                                    <strong>App updates</strong>
+                                    <span id="upd-sub" class="tnum">Version &mdash;</span>
+                                </div>
+                            </div>
+                            <span id="upd-pill" class="badge badge-muted">&mdash;</span>
+                        </div>
+                        <div class="btn-row">
+                            <button id="upd-check-btn" class="btn btn-ghost flex-1" type="button">
+                                <svg class="ico" aria-hidden="true"><use href="#i-sync" /></svg><span>Check now</span>
+                            </button>
+                            <button id="upd-open-btn" class="btn btn-primary flex-1 hidden" type="button" aria-haspopup="dialog" aria-controls="update-sheet">
+                                <svg class="ico" aria-hidden="true"><use href="#i-download" /></svg><span id="upd-open-label">View update</span>
+                            </button>
+                        </div>
+                    </div>
                 </div>
 
                 <p class="fine-print">Signed <span id="sec-cert" class="mono">—</span><br />Keys are sealed by Android Keystore and never leave this device.</p>
@@ -744,6 +776,47 @@
                         </button>
                     </div>
                 </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- In-app update -->
+    <div id="update-sheet" class="sheet-backdrop" role="dialog" aria-modal="true" aria-labelledby="update-sheet-title" aria-hidden="true">
+        <div class="sheet">
+            <div class="sheet-grab"><div class="sheet-handle" aria-hidden="true"></div>
+                <span class="uni-tag upd-tag"><svg class="ico" aria-hidden="true"><use href="#i-sparkle" /></svg><span id="update-sheet-tag">New version</span></span>
+                <h3 id="update-sheet-title" class="sheet-title">Eclipse <em id="update-sheet-version">&mdash;</em></h3>
+                <p id="update-sheet-sub" class="sheet-sub tnum"></p>
+            </div>
+            <div class="sheet-body">
+                <div id="update-notes" class="update-notes"></div>
+
+                <ol id="update-steps" class="update-steps" aria-label="Update progress">
+                    <li class="ustep" data-step="download">
+                        <span class="ustep-dot" aria-hidden="true"></span>
+                        <span class="ustep-copy"><strong>Download</strong><span id="ustep-download-meta">From the project&rsquo;s GitHub releases</span></span>
+                        <span id="ustep-download-pct" class="ustep-val tnum"></span>
+                        <span class="ustep-track" aria-hidden="true"><span id="ustep-download-fill" class="update-fill"></span></span>
+                    </li>
+                    <li class="ustep" data-step="verify">
+                        <span class="ustep-dot" aria-hidden="true"></span>
+                        <span class="ustep-copy"><strong>Verify</strong><span>Checksum and Eclipse&rsquo;s signing key must match</span></span>
+                    </li>
+                    <li class="ustep" data-step="install">
+                        <span class="ustep-dot" aria-hidden="true"></span>
+                        <span class="ustep-copy"><strong>Install</strong><span id="ustep-install-meta">Android swaps in the new version</span></span>
+                    </li>
+                </ol>
+
+                <p id="update-note" class="pane-note update-note hidden"><svg class="ico" aria-hidden="true"><use href="#i-alert" /></svg><span id="update-note-text"></span></p>
+
+                <div class="sheet-actions">
+                    <button id="update-later-btn" class="btn btn-ghost" type="button">Later</button>
+                    <button id="update-go-btn" class="btn btn-aurora flex-1" type="button">
+                        <svg class="ico" aria-hidden="true"><use href="#i-download" /></svg><span id="update-go-label">Update now</span>
+                    </button>
+                </div>
+                <button id="update-page-btn" class="link-btn update-page-btn" type="button">Release page on GitHub <svg class="ico" aria-hidden="true"><use href="#i-arrow" /></svg></button>
             </div>
         </div>
     </div>

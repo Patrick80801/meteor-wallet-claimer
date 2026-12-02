@@ -106,6 +106,19 @@ const state = {
         userCasBlocked: true,
         shreddedVaultCount: 0,
     },
+    update: {
+        enabled: false,
+        currentVersion: '',
+        status: 'idle',
+        progress: 0,
+        error: '',
+        lastCheckedAtMs: 0,
+        dismissedVersion: '',
+        justUpdatedFrom: '',
+        canInstall: false,
+        available: null,
+    },
+    updateNoticeShown: false,
     clockOffsetMs: 0,
     syncing: false,
     walletFilter: 'all',
@@ -319,7 +332,16 @@ window.__showNativeToast = (msg, isError = false) => {
     if (msg) showToast(String(msg), Boolean(isError));
 };
 
+window.__openUpdateSheet = () => {
+    refreshFromNative();
+    openUpdateSheet();
+};
+
 window.__closeAnyOpenSheet = () => {
+    if ($('update-sheet')?.classList.contains('is-open')) {
+        closeUpdateSheet();
+        return true;
+    }
     if ($('action-sheet')?.classList.contains('is-open')) {
         closeActionSheet(false);
         return true;
@@ -382,6 +404,8 @@ function flush() {
     clearTimeout(frameFallback);
     const t = nowMs();
     if (dirty.delete('chrome')) renderChrome(t);
+    // The update sheet can sit over the gate (opened from a notification), so it never waits for a panel.
+    if (dirty.delete('update')) renderUpdate();
     if (state.gateOpen) {
         // App is covered by the gate: render only what is visible, panels catch up on enter.
         if (dirty.delete('gate')) renderGate(t);
@@ -410,7 +434,9 @@ function applyState(data) {
     state.settings = data.settings || state.settings;
     state.systemHealth = data.systemHealth || state.systemHealth;
     state.security = data.security || state.security;
+    state.update = data.update || state.update;
     if (Number.isFinite(data.nowMs)) state.clockOffsetMs = data.nowMs - Date.now();
+    noteJustUpdated();
 
     const ids = new Set(state.claims.map((c) => c.id));
     if (state.loaded) {
@@ -427,6 +453,7 @@ function applyState(data) {
         settings: JSON.stringify(state.settings),
         health: JSON.stringify(state.systemHealth),
         security: JSON.stringify(state.security),
+        update: JSON.stringify(state.update),
     };
     const prev = state.sigs;
     const changed = (k) => prev[k] !== next[k];
@@ -436,13 +463,14 @@ function applyState(data) {
     if (changed('settings')) invalidate('chrome', 'gate', 'wallets', 'engine', 'security');
     if (changed('health')) invalidate('engine', 'security');
     if (changed('security')) invalidate('security');
+    if (changed('update')) invalidate('update');
     state.sigs = next;
 }
 
 function refreshFromNative() {
     const br = native();
     if (!br) {
-        invalidate('chrome', 'gate', 'wallets', 'engine', 'history', 'security');
+        invalidate('chrome', 'gate', 'wallets', 'engine', 'history', 'security', 'update');
         return;
     }
     try {
@@ -1670,6 +1698,324 @@ function renderSecurity() {
     setText($('sec-cert'), sec.certSha256Short ? `· cert ${sec.certSha256Short}` : '');
 }
 
+/* ───────────── In-app updates ─────────────
+   Native finds, downloads, verifies and installs releases (AppUpdater.kt). This side only shows
+   state.update and calls bridge methods that take no URLs or files, so the page can never choose
+   what gets installed. Release notes are untrusted text: rendered with DOM nodes, never innerHTML. */
+
+const UPDATE_BUSY = new Set(['needs_permission', 'downloading', 'verifying', 'waiting', 'installing', 'confirming']);
+// Release-note sections written for people installing by hand; the in-app updater does those steps.
+const NOTES_SKIP_RE = /^(install(ing)?|verify( the download)?|checksums?|downloads?)\b/i;
+
+const isUpdateBusy = (u = state.update) => UPDATE_BUSY.has(u?.status);
+
+function formatBytes(n) {
+    if (!Number.isFinite(n) || n <= 0) return '';
+    if (n < 1024 * 1024) return `${Math.max(1, Math.round(n / 1024))} KB`;
+    return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function formatCheckedAgo(ms, t = Date.now()) {
+    if (!ms) return 'not checked yet';
+    const min = Math.floor(Math.max(0, t - ms) / 60000);
+    if (min < 1) return 'checked just now';
+    if (min < 60) return `checked ${min} min ago`;
+    const h = Math.floor(min / 60);
+    if (h < 24) return `checked ${h} h ago`;
+    return `checked ${new Date(ms).toLocaleDateString([], { month: 'short', day: 'numeric' })}`;
+}
+
+function formatReleaseDate(ms) {
+    if (!ms) return '';
+    const d = new Date(ms);
+    const opts = d.getFullYear() === new Date().getFullYear()
+        ? { month: 'short', day: 'numeric' }
+        : { year: 'numeric', month: 'short', day: 'numeric' };
+    return d.toLocaleDateString([], opts);
+}
+
+/** **bold**, __bold__ and `code` as elements; links keep only their text. */
+function appendInline(parent, text) {
+    const plain = String(text).replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1');
+    const re = /\*\*([^*]+)\*\*|__([^_]+)__|`([^`]+)`/g;
+    let last = 0;
+    let m;
+    while ((m = re.exec(plain))) {
+        if (m.index > last) parent.appendChild(document.createTextNode(plain.slice(last, m.index)));
+        const node = document.createElement(m[3] !== undefined ? 'code' : 'strong');
+        node.textContent = m[1] ?? m[2] ?? m[3];
+        parent.appendChild(node);
+        last = re.lastIndex;
+    }
+    if (last < plain.length) parent.appendChild(document.createTextNode(plain.slice(last)));
+}
+
+/** A small Markdown subset (headings, bullets, paragraphs) → DOM. Tables and rules are dropped. */
+function renderReleaseNotes(el, md) {
+    const frag = document.createDocumentFragment();
+    let list = null;
+    let para = null;
+    let skipping = false;
+    let pendingHead = null;
+    let blocks = 0;
+    const startBlock = (tag) => {
+        if (pendingHead) {
+            const h = document.createElement('h4');
+            h.textContent = pendingHead;
+            frag.appendChild(h);
+            pendingHead = null;
+        }
+        blocks += 1;
+        return frag.appendChild(document.createElement(tag));
+    };
+    for (const raw of String(md || '').replace(/\r\n?/g, '\n').split('\n')) {
+        const line = raw.trim();
+        const head = /^#{1,6}\s+(.+)$/.exec(line);
+        if (head) {
+            list = null;
+            para = null;
+            const title = head[1].replace(/[*_`#]/g, '').trim();
+            skipping = NOTES_SKIP_RE.test(title);
+            pendingHead = skipping ? null : title; // shown only if content follows
+            continue;
+        }
+        if (skipping) continue;
+        if (!line || /^(\||-{3,}|\*{3,}|_{3,}|```)/.test(line)) {
+            list = null;
+            para = null;
+            continue;
+        }
+        const bullet = /^(?:[-*+]|\d{1,2}[.)])\s+(.+)$/.exec(line);
+        if (bullet) {
+            if (!list) list = startBlock('ul');
+            appendInline(list.appendChild(document.createElement('li')), bullet[1]);
+            para = null;
+            continue;
+        }
+        list = null;
+        if (para) para.appendChild(document.createTextNode(' '));
+        else para = startBlock('p');
+        appendInline(para, line);
+    }
+    el.textContent = '';
+    if (blocks) {
+        el.appendChild(frag);
+    } else {
+        const p = document.createElement('p');
+        p.textContent = 'Fixes and improvements.';
+        el.appendChild(p);
+    }
+}
+
+function updateCopy(u) {
+    const v = u.available?.version || '';
+    const pct = Math.round(clamp(Number(u.progress) || 0, 0, 1) * 100);
+    switch (u.status) {
+        case 'needs_permission':
+            return { banner: 'Allow Eclipse to update', sub: 'Turn on “Allow from this source”, then come back', tag: 'Permission needed', go: 'Waiting for permission…', warn: true };
+        case 'downloading':
+            return { banner: `Downloading Eclipse ${v}`, sub: `${pct}% · verified before install`, tag: 'Updating', go: `Downloading ${pct}%` };
+        case 'verifying':
+            return { banner: `Verifying Eclipse ${v}`, sub: 'Checking the checksum and signing key', tag: 'Updating', go: 'Verifying…' };
+        case 'waiting':
+            return { banner: `Eclipse ${v} is ready to install`, sub: 'Waiting for a running claim to finish', tag: 'Updating', go: 'Finishing a claim…' };
+        case 'installing':
+            return { banner: `Installing Eclipse ${v}`, sub: 'Eclipse closes for a moment while Android installs it', tag: 'Installing', go: 'Installing…' };
+        case 'confirming':
+            return { banner: 'Confirm the update', sub: 'Android is asking you to approve it', tag: 'Almost done', go: 'Continue' };
+        case 'error':
+            return { banner: 'The update didn’t finish', sub: u.error || 'Tap to try again', tag: 'Update stopped', go: 'Try again', warn: true };
+        default: {
+            const size = formatBytes(u.available?.sizeBytes);
+            return { banner: `Eclipse ${v} is available`, sub: `See what’s new${size ? ` · ${size}` : ''}`, tag: 'New version', go: 'Update now' };
+        }
+    }
+}
+
+function renderUpdate() {
+    const u = state.update || {};
+    const busy = isUpdateBusy(u);
+    const avail = u.enabled ? u.available : null;
+    const copy = updateCopy(u);
+    const pct = clamp(Number(u.progress) || 0, 0, 1);
+
+    // Banner: a new version (until "Later"), an update in flight, or one that stopped.
+    const banner = $('update-banner');
+    const show = Boolean(u.enabled && (busy || u.status === 'error' || (avail && avail.version !== u.dismissedVersion)));
+    setClass(banner, 'hidden', !show);
+    if (show) {
+        setText($('update-banner-title'), copy.banner);
+        setText($('update-banner-sub'), copy.sub);
+        setClass(banner, 'is-busy', busy && u.status !== 'confirming' && u.status !== 'needs_permission');
+        setClass(banner, 'is-warn', Boolean(copy.warn));
+        const fill = u.status === 'downloading' ? pct : (busy ? 1 : 0);
+        setStyle($('update-banner-fill'), 'transform', `scaleX(${fill.toFixed(3)})`);
+    }
+
+    renderUpdateCard(u);
+    renderUpdateSheet(u, copy, pct);
+}
+
+function renderUpdateCard(u = state.update || {}) {
+    const busy = isUpdateBusy(u);
+    const avail = u.enabled ? u.available : null;
+    const version = u.currentVersion || '—';
+    let pillCls = 'badge badge-aurora';
+    let pillHtml = `${ico('i-check')}Up to date`;
+    let sub = `Version ${version} · ${formatCheckedAgo(u.lastCheckedAtMs)}`;
+    if (!u.enabled) {
+        pillCls = 'badge badge-muted';
+        pillHtml = 'Off';
+        sub = `Version ${version} · updates are off in this build`;
+    } else if (u.status === 'checking') {
+        pillCls = 'badge badge-muted';
+        pillHtml = `${ico('i-sync', 'is-spinning')}Checking`;
+    } else if (busy) {
+        pillCls = 'badge badge-accent';
+        pillHtml = `${ico('i-download')}Updating`;
+    } else if (u.status === 'error') {
+        pillCls = 'badge badge-gold';
+        pillHtml = `${ico('i-alert')}Stopped`;
+    } else if (avail) {
+        pillHtml = `${ico('i-sparkle')}${escapeHtml(avail.version)} ready`;
+    } else if (!u.lastCheckedAtMs) {
+        pillCls = 'badge badge-muted';
+        pillHtml = 'Not checked';
+    }
+    const pill = $('upd-pill');
+    if (pill.className !== pillCls) pill.className = pillCls;
+    setHTML(pill, pillHtml);
+    setText($('upd-sub'), sub);
+    setClass($('upd-tile'), 'is-aurora', Boolean(avail) || busy);
+    $('upd-check-btn').disabled = !u.enabled || u.status === 'checking' || busy;
+    setClass($('upd-open-btn'), 'hidden', !(avail || busy || (u.enabled && u.status === 'error')));
+    setText($('upd-open-label'), busy ? 'View progress' : 'View update');
+}
+
+function renderUpdateSheet(u, copy, pct) {
+    const avail = u.available;
+    const busy = isUpdateBusy(u);
+
+    const tag = $('update-sheet-tag');
+    setText(tag, copy.tag);
+    setClass(tag.parentElement, 'is-warn', Boolean(copy.warn));
+    setText($('update-sheet-version'), avail?.version || u.currentVersion || '');
+    const date = formatReleaseDate(avail?.publishedAtMs);
+    const size = formatBytes(avail?.sizeBytes);
+    setText($('update-sheet-sub'), [date && `Released ${date}`, size, u.currentVersion && `you have ${u.currentVersion}`].filter(Boolean).join(' · '));
+
+    const notesEl = $('update-notes');
+    const notes = avail?.notes || '';
+    if (notesEl.__notes !== notes) {
+        notesEl.__notes = notes;
+        renderReleaseNotes(notesEl, notes);
+    }
+
+    // Steps: which one is running (everything before it is done).
+    const stage = { downloading: 0, verifying: 1, waiting: 2, installing: 2, confirming: 2 }[u.status];
+    document.querySelectorAll('#update-steps .ustep').forEach((li, i) => {
+        setClass(li, 'is-active', stage === i);
+        setClass(li, 'is-done', stage !== undefined && stage > i);
+    });
+    const downloading = u.status === 'downloading';
+    const total = avail?.sizeBytes || 0;
+    setText($('ustep-download-pct'), downloading ? `${Math.round(pct * 100)}%` : '');
+    setText($('ustep-download-meta'), downloading && total
+        ? `${formatBytes(Math.max(1, pct * total))} of ${formatBytes(total)}`
+        : 'From the project’s GitHub releases');
+    setStyle($('ustep-download-fill'), 'transform', `scaleX(${pct.toFixed(3)})`);
+    const installMeta = {
+        waiting: 'Starts as soon as the running claim finishes',
+        installing: 'Android is installing it now',
+        confirming: 'Approve it in Android’s dialog',
+    }[u.status] || 'Android swaps in the new version';
+    setText($('ustep-install-meta'), installMeta);
+
+    let note = '';
+    let kind = '';
+    if (u.status === 'error') {
+        note = u.error || 'The update stopped.';
+        kind = 'is-error';
+    } else if (u.status === 'confirming') {
+        note = 'Closed Android’s update screen? Tap Continue to bring it back.';
+        kind = 'is-warn';
+    } else if (u.status === 'installing') {
+        note = 'Eclipse closes for a moment while Android installs the update. Your wallets, keys and settings stay.';
+    } else if (!busy && avail && !u.canInstall) {
+        note = 'First time only: Android asks you to allow updates from Eclipse. Turn it on, then come back here.';
+        kind = 'is-warn';
+    }
+    const noteEl = $('update-note');
+    setClass(noteEl, 'hidden', !note);
+    setClass(noteEl, 'is-warn', kind === 'is-warn');
+    setClass(noteEl, 'is-error', kind === 'is-error');
+    setAttr(noteEl.querySelector('use'), 'href', kind ? '#i-alert' : '#i-shield-check');
+    setText($('update-note-text'), note);
+
+    setText($('update-go-label'), copy.go);
+    $('update-go-btn').disabled = busy && u.status !== 'confirming';
+    setText($('update-later-btn'), busy ? 'Hide' : 'Later');
+    setClass($('update-page-btn'), 'hidden', !u.enabled);
+}
+
+function openUpdateSheet() {
+    const u = state.update || {};
+    if (!u.enabled) return;
+    if (!u.available && !isUpdateBusy(u) && u.status !== 'error') {
+        showToast('You’re on the latest version');
+        return;
+    }
+    renderUpdate();
+    openSheet('update-sheet');
+    haptic('light');
+}
+
+function closeUpdateSheet() { closeSheet('update-sheet'); }
+
+function startOrContinueUpdate() {
+    const u = state.update || {};
+    haptic('medium');
+    const br = native();
+    if (u.status === 'confirming') {
+        br?.showUpdateConfirm?.();
+        return;
+    }
+    if (isUpdateBusy(u)) return;
+    if (!br?.startUpdate) {
+        showToast('Updates install from inside the Android app', true);
+        return;
+    }
+    handleBridgeResult(br.startUpdate());
+}
+
+function updateLater() {
+    const u = state.update || {};
+    if (!isUpdateBusy(u) && u.available?.version) {
+        native()?.dismissUpdate?.(u.available.version);
+        showToast('You can update any time from Security');
+        refreshFromNative();
+    }
+    closeUpdateSheet();
+}
+
+function checkForUpdatesNow() {
+    haptic('light');
+    const br = native();
+    if (br?.checkForUpdates) handleBridgeResult(br.checkForUpdates());
+}
+
+/** First launch of a freshly installed update: say so once, then tell native it was seen. */
+function noteJustUpdated() {
+    const from = state.update?.justUpdatedFrom;
+    if (!from || state.updateNoticeShown) return;
+    state.updateNoticeShown = true;
+    const to = state.update.currentVersion;
+    setTimeout(() => {
+        showToast(to ? `Updated to Eclipse ${to}` : 'Eclipse updated');
+        try { native()?.acknowledgeUpdateNotice?.(); } catch { /* optional */ }
+    }, 1400);
+}
+
 /* ───────────── Sheets ───────────── */
 
 let lastFocus = null;
@@ -2416,7 +2762,20 @@ function setupEvents() {
     setupSheetDrag('wallet-menu-sheet', closeWalletMenu);
     setupSheetDrag('enroll-sheet', closeEnrollSheet);
     setupSheetDrag('action-sheet', () => closeActionSheet(false));
+    setupSheetDrag('update-sheet', closeUpdateSheet);
     setupPullToRefresh();
+
+    // In-app updates
+    $('update-banner').addEventListener('click', openUpdateSheet);
+    $('upd-open-btn').addEventListener('click', openUpdateSheet);
+    $('upd-check-btn').addEventListener('click', checkForUpdatesNow);
+    $('update-go-btn').addEventListener('click', startOrContinueUpdate);
+    $('update-later-btn').addEventListener('click', updateLater);
+    $('update-page-btn').addEventListener('click', () => {
+        haptic('light');
+        native()?.openUpdateReleasePage?.();
+    });
+    $('update-sheet').addEventListener('click', (e) => { if (e.target === $('update-sheet')) closeUpdateSheet(); });
 
     let scrolled = false;
     window.addEventListener('scroll', () => {
@@ -2460,6 +2819,8 @@ function tickSlow() {
         renderEngineNext(t);
         const s = state.settings;
         renderDayTrack(s.quietStartHour, s.quietEndHour);
+    } else if (state.tab === 'security') {
+        renderUpdateCard(); // keeps "checked N min ago" current
     }
 }
 

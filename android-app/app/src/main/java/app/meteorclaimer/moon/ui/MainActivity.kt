@@ -54,6 +54,8 @@ import app.meteorclaimer.moon.engine.ClaimScheduler
 import app.meteorclaimer.moon.engine.HotAutomationJs
 import app.meteorclaimer.moon.engine.MeteorAutomationJs
 import app.meteorclaimer.moon.engine.WebViewProfileHelper
+import app.meteorclaimer.moon.update.AppUpdater
+import app.meteorclaimer.moon.update.UpdateHost
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -63,7 +65,7 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.util.concurrent.atomic.AtomicBoolean
 
-class MainActivity : ComponentActivity() {
+class MainActivity : ComponentActivity(), UpdateHost {
     private lateinit var engineWebViewHost: FrameLayout
     private lateinit var uiWebViewContainer: FrameLayout
     private lateinit var bootSplash: View
@@ -107,6 +109,11 @@ class MainActivity : ComponentActivity() {
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val statePushScheduled = AtomicBoolean(false)
     private val storeListener = { pushStateToUi() }
+    private val updateListener: () -> Unit = { pushStateToUi() }
+
+    /** Set when a notification asks for the update sheet; opened once the UI page has loaded. */
+    private var pendingOpenUpdateSheet = false
+    private var uiPageReady = false
 
     private val notifLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
         pushStateToUi()
@@ -137,7 +144,7 @@ class MainActivity : ComponentActivity() {
         setContentView(R.layout.activity_main)
 
         ServiceLocator.init(applicationContext)
-        ClaimForegroundService.ensureChannels(applicationContext)
+        ClaimForegroundService.ensureChannels(applicationContext) // includes the "App updates" channel
 
         engineWebViewHost = findViewById(R.id.engine_webview_host)
         ServiceLocator.engine.attachHost(engineWebViewHost)
@@ -162,6 +169,8 @@ class MainActivity : ComponentActivity() {
         setupBackNavigation()
 
         ServiceLocator.store.addListener(storeListener)
+        AppUpdater.addListener(updateListener)
+        handleUpdateIntent(intent)
 
         // Defer WebView creation until after Frame #1 renders so startup cannot block or timeout
         uiWebViewContainer.post { ensureUiWebView() }
@@ -349,8 +358,10 @@ class MainActivity : ComponentActivity() {
 
                 override fun onPageFinished(view: WebView?, url: String?) {
                     Log.i("MeteorUI", "UI ready: $url")
+                    uiPageReady = true
                     pushInsetsToUi()
                     pushStateToUi()
+                    openUpdateSheetIfRequested()
                     if (bootSplash.visibility == View.VISIBLE) {
                         bootSplash.animate()
                             .alpha(0f)
@@ -378,6 +389,7 @@ class MainActivity : ComponentActivity() {
     private fun destroyUiWebView() {
         val current = uiWebView ?: return
         uiWebView = null
+        uiPageReady = false
         uiWebViewContainer.removeView(current)
         runCatching {
             current.stopLoading()
@@ -846,6 +858,41 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // ───────────── In-app updates (UpdateHost) ─────────────
+
+    override fun launchSystemScreen(intent: Intent) {
+        runOnUiThread {
+            markSystemPromptLaunched()
+            runCatching { startActivity(intent) }.onFailure {
+                suppressNextBackgroundLock = false
+                notifyUiToast("Couldn't open that screen on this device", isError = true)
+            }
+        }
+    }
+
+    override fun showUpdateToast(message: String, isError: Boolean) = notifyUiToast(message, isError)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleUpdateIntent(intent)
+    }
+
+    /** A tap on the "update available" notification opens the update sheet. */
+    private fun handleUpdateIntent(intent: Intent?) {
+        if (intent?.getBooleanExtra(AppUpdater.EXTRA_OPEN_UPDATE, false) != true) return
+        intent.removeExtra(AppUpdater.EXTRA_OPEN_UPDATE)
+        pendingOpenUpdateSheet = true
+        openUpdateSheetIfRequested()
+    }
+
+    private fun openUpdateSheetIfRequested() {
+        if (!pendingOpenUpdateSheet || !uiPageReady) return
+        val wv = uiWebView ?: return
+        pendingOpenUpdateSheet = false
+        wv.evaluateJavascript("window.__openUpdateSheet && window.__openUpdateSheet();", null)
+    }
+
     fun copyText(text: String) {
         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         cm.setPrimaryClip(ClipData.newPlainText("NEAR Account", text))
@@ -890,10 +937,13 @@ class MainActivity : ComponentActivity() {
             showLockOverlay(triggerAuth = true)
         }
         backgroundedAtMs = 0L
+        AppUpdater.attachHost(this)
+        AppUpdater.onHostResumed(this)
         pushStateToUi()
     }
 
     override fun onPause() {
+        AppUpdater.detachHost(this)
         backgroundedAtMs = System.currentTimeMillis()
         sessionPollHandler.removeCallbacks(sessionPollRunnable)
         uiWebView?.onPause()
@@ -903,6 +953,8 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         ioScope.cancel()
         ServiceLocator.store.removeListener(storeListener)
+        AppUpdater.removeListener(updateListener)
+        AppUpdater.detachHost(this)
         ServiceLocator.engine.detachHost(engineWebViewHost)
         closeVaultBrowserOverlay()
         destroyUiWebView()

@@ -60,6 +60,9 @@ class ClaimEngine(
 ) {
     private val claimMutex = Mutex()
 
+    /** True while a wallet check or claim holds the engine. In-app updates wait for it to finish. */
+    fun isClaimInProgress(): Boolean = claimMutex.isLocked
+
     @Volatile
     private var hostContainerRef: WeakReference<FrameLayout>? = null
 

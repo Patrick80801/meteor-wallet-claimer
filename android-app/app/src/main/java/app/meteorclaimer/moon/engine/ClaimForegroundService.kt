@@ -18,6 +18,7 @@ import app.meteorclaimer.moon.core.Jitter
 import app.meteorclaimer.moon.core.ServiceLocator
 import app.meteorclaimer.moon.core.WalletAccount
 import app.meteorclaimer.moon.ui.MainActivity
+import app.meteorclaimer.moon.update.AppUpdater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -101,6 +102,8 @@ class ClaimForegroundService : Service() {
                 if (ServiceLocator.store.getSettings().watcherEnabled) {
                     syncAllAndRunDue(forceAll = false)
                 }
+                // Rate-limited inside (twice a day at most); posts a notification when a new version is out.
+                AppUpdater.checkNow(applicationContext, AppUpdater.Reason.BACKGROUND)
                 val sleepMs = 15 * 60_000L + Jitter.naturalRandomMs(0L, 180_000L)
                 delay(sleepMs)
             }
@@ -263,6 +266,7 @@ class ClaimForegroundService : Service() {
             }
             nm.createNotificationChannel(watcher)
             nm.createNotificationChannel(events)
+            AppUpdater.ensureChannel(context)
         }
 
         fun start(context: Context, action: String = ACTION_START, walletId: String? = null) {

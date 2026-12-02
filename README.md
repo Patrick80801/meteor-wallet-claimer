@@ -128,3 +128,33 @@ cd android-app
 To sign release builds, copy `android-app/keystore.properties.example` to `android-app/keystore.properties` (gitignored) and fill it in, or set the `ECLIPSE_STORE_FILE`, `ECLIPSE_STORE_PASSWORD`, `ECLIPSE_KEY_ALIAS` and `ECLIPSE_KEY_PASSWORD` environment variables.
 
 Release builds check their own signature: `SecurityAudit.EXPECTED_CERT_SHA256` pins the release certificate, and the encrypted key vault stays locked when it doesn't match. If you sign with your own key, put your certificate's SHA-256 there (`apksigner verify --print-certs app-release.apk`).
+
+### In-app updates
+
+Release builds from 2.2.0 on update themselves from this repository's GitHub Releases.
+
+- **Finding updates.** Eclipse reads the releases list when it opens (at most every 4 hours), about twice a day while the background watcher runs, and when you tap **Check now** under Security. A new version shows as a banner on the Vaults screen and a card under Security. If Eclipse is closed, it sends a notification instead.
+- **Checking the download.** **Update now** downloads the release's APK over HTTPS. Before Android sees the file, Eclipse checks four things and deletes the file if any fails:
+  - its SHA-256 matches the digest GitHub lists for the asset;
+  - the package name is Eclipse's;
+  - the version code is higher than the installed one;
+  - it is signed with the installed app's certificate.
+- **Installing.** Android installs the update through `PackageInstaller`, after any running claim finishes.
+  - The first time, Android asks you to allow installs from Eclipse ("Install unknown apps").
+  - After that, Android 12 and later can update Eclipse without asking (tested on Android 16), though Android may still show its own update screen. Android 8–11 always ask.
+  - Google Play Protect may ask to scan Eclipse first ("Send app for a security check?"), and the install waits for your answer. If Android hasn't finished after 3 minutes, Eclipse stops waiting and offers **Try again**.
+  - Eclipse closes while Android swaps in the new version. Wallets, keys and settings stay, and a notification confirms the update.
+- **Turning it off.** Debug builds never update themselves. A fork can point `UPDATE_REPO` in `app/build.gradle.kts` at its own `owner/name`, or set it to `""` to turn the updater off.
+
+Versions before 2.2.0 don't have the updater, so 2.2.0 has to be installed by hand once.
+
+### Publishing an update
+
+1. Raise `versionCode` and set the new `versionName` in `android-app/app/build.gradle.kts`.
+2. Build and test the signed APK (`./gradlew assembleRelease`).
+3. Publish a GitHub release whose tag contains the version, such as `v2.3.0`. Don't mark it as a draft or pre-release. Attach the APK under a name ending in `.apk`, ideally `Eclipse-v2.3.apk`.
+4. Write the release notes for people. Eclipse shows them in the update sheet with headings, bullet lists and **bold**. It hides sections titled "Install" or "Verify the download", since it does those steps itself.
+
+Eclipse ignores drafts, pre-releases and releases without an APK, such as Mini App releases. A release can be staged as a draft without reaching phones.
+
+Keep `targetSdk` current. Android only updates without asking when the new APK targets a recent API level, and the minimum rises with each Android version.

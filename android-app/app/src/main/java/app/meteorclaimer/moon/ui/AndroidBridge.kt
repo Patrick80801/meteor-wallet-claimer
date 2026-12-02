@@ -15,6 +15,7 @@ import app.meteorclaimer.moon.core.WalletAccount
 import app.meteorclaimer.moon.engine.ClaimForegroundService
 import app.meteorclaimer.moon.engine.ClaimScheduler
 import app.meteorclaimer.moon.engine.WebViewProfileHelper
+import app.meteorclaimer.moon.update.AppUpdater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -159,6 +160,7 @@ class AndroidBridge(
                     put("shreddedVaultCount", wallets.count { it.autoClaimEnabled && it.keyShredded })
                 },
             )
+            put("update", AppUpdater.stateJson(ctx))
         }.toString()
     }
 
@@ -637,6 +639,45 @@ class AndroidBridge(
     @JavascriptInterface
     fun haptic(style: String) {
         activity.runOnUiThread { activity.performHaptic(style) }
+    }
+
+    // ───────────── In-app updates ─────────────
+    // None of these take a URL or file from the page: the updater only ever installs the release it
+    // found and verified itself.
+
+    @JavascriptInterface
+    fun checkForUpdates(): String {
+        if (!AppUpdater.enabled) return errorJson("In-app updates are off in this build")
+        AppUpdater.checkNow(activity, AppUpdater.Reason.MANUAL)
+        return JSONObject().put("ok", true).toString()
+    }
+
+    @JavascriptInterface
+    fun startUpdate(): String {
+        val error = AppUpdater.startUpdate(activity)
+        return if (error == null) JSONObject().put("ok", true).toString() else errorJson(error)
+    }
+
+    @JavascriptInterface
+    fun showUpdateConfirm() {
+        AppUpdater.relaunchConfirm()
+    }
+
+    @JavascriptInterface
+    fun dismissUpdate(version: String): String {
+        AppUpdater.dismiss(activity, version)
+        return JSONObject().put("ok", true).toString()
+    }
+
+    @JavascriptInterface
+    fun acknowledgeUpdateNotice() {
+        AppUpdater.acknowledgeJustUpdated(activity)
+    }
+
+    @JavascriptInterface
+    fun openUpdateReleasePage() {
+        val intent = AppUpdater.releasePageIntent(activity) ?: return
+        activity.launchSystemScreen(intent)
     }
 
     fun resumePendingProvisioningIfNeeded() {
