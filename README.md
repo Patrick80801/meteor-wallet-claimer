@@ -112,6 +112,8 @@ npm test
 
 All tests run cleanly against temporary scratch folders (`METEOR_DATA_DIR`) without touching local state or launching browsers.
 
+GitHub Actions ([`tests.yml`](.github/workflows/tests.yml)) runs this suite, the Mini App's tests and Eclipse's unit tests on pushes to `main` and on pull requests, except when only Markdown files changed. It needs no secrets and never builds a signed APK.
+
 ---
 
 ## Building Eclipse (Android)
