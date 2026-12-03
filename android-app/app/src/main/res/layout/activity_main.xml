@@ -7,14 +7,6 @@
     android:filterTouchesWhenObscured="true">
 
     <FrameLayout
-        android:id="@+id/engine_webview_host"
-        android:layout_width="1px"
-        android:layout_height="1px"
-        android:alpha="0.01"
-        android:clipChildren="true"
-        android:importantForAccessibility="noHideDescendants" />
-
-    <FrameLayout
         android:id="@+id/ui_webview_container"
         android:layout_width="match_parent"
         android:layout_height="match_parent"

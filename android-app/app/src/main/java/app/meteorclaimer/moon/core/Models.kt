@@ -10,6 +10,8 @@ data class WalletAccount(
     val encryptedSecret: String? = null,
     val encryptedPassword: String? = null,
     val keyShredded: Boolean = false,
+    /** Which of the wallet's WebView profiles is in use. Raising it starts over in an empty one (WebViewProfileHelper). */
+    val profileGen: Int = 0,
     val lastBalanceMoon: Double = 0.0,
     val lastRatePerHour: Double = 0.0,
     val lastVaultLevel: Int = 0,

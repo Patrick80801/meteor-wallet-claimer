@@ -25,7 +25,10 @@ object HotScreenParser {
     private val BOTH_MIN_RE = Regex("(?:(\\d+)\\s*h\\s*)?(\\d+)\\s*m\\s+to\\s+fill", RegexOption.IGNORE_CASE)
     private val HOURS_ONLY_RE = Regex("(\\d+)\\s*h\\s+to\\s+fill", RegexOption.IGNORE_CASE)
     private val FILLED_RE = Regex("\\bFilled\\b")
-    private val QUEUED_RE = Regex("Claiming\\s+in\\s+queue", RegexOption.IGNORE_CASE)
+
+    // While a claim is under way HOT's status line reads "Claiming…" (a single U+2026, until the on-chain transaction
+    // lands) or, in older builds, "Claiming in queue, wait please...".
+    private val QUEUED_RE = Regex("\\bClaiming\\s+in\\s+queue|\\bClaiming\\s*(?:\\u2026|\\.\\.\\.)", RegexOption.IGNORE_CASE)
     private val CHECK_NEWS_RE = Regex("\\bCheck\\s+NEWS\\b", RegexOption.IGNORE_CASE)
     private val CLAIM_HOT_RE = Regex("\\bClaim\\s+HOT\\b", RegexOption.IGNORE_CASE)
     private val CONTINUE_HOT_RE = Regex("Continue\\s+with\\s+HOT", RegexOption.IGNORE_CASE)
@@ -92,6 +95,13 @@ object HotScreenParser {
         return if ((before?.balance ?: 0.0) > 0.0) Double.POSITIVE_INFINITY else 0.0
     }
 
+    /**
+     * Decides how a HOT claim went.
+     *
+     * HOT credits the claim on its own servers first and settles it on NEAR afterwards, sometimes minutes later. So the
+     * chain can prove that a claim worked, but a chain that has not moved yet proves nothing: only the HOT screen can
+     * say that a claim failed.
+     */
     fun judgeClaim(
         beforeScreen: ParsedHotScreen?,
         afterScreen: ParsedHotScreen?,
@@ -106,11 +116,12 @@ object HotScreenParser {
         }
         if (rpcVerdict?.state == "verified") return rpcVerdict
 
-        val fallbackNextAt = afterRpc?.nextClaimAtMs?.takeIf { it > 0L }
+        // Until the transaction settles the chain still describes the previous cycle, which ended in the past.
+        val fallbackNextAt = afterRpc?.nextClaimAtMs?.takeIf { it > nowMs }
             ?: afterScreen?.minutesToFill?.let { nowMs + it * 60_000L }
 
         if (afterScreen == null || !afterScreen.readable) {
-            if (rpcVerdict?.state == "failed") return rpcVerdict
+            if (afterScreen?.queued == true) return pendingVerdict(afterRpc?.balanceMoon)
             return ClaimVerdict(
                 state = "unknown",
                 reason = "the HOT screen could not be read after claiming",
@@ -148,13 +159,7 @@ object HotScreenParser {
             )
         }
 
-        if (afterScreen.queued) {
-            return ClaimVerdict(
-                state = "pending",
-                reason = "HOT still shows the claim waiting in its queue",
-                balance = balance ?: afterRpc?.balanceMoon,
-            )
-        }
+        if (afterScreen.queued) return pendingVerdict(balance ?: afterRpc?.balanceMoon)
 
         if (afterScreen.filled) {
             return ClaimVerdict(
@@ -172,12 +177,16 @@ object HotScreenParser {
             )
         }
 
-        if (rpcVerdict?.state == "failed") return rpcVerdict
-
         return ClaimVerdict(
             state = "unknown",
             reason = "not enough on the HOT screen to verify",
             balance = balance ?: afterRpc?.balanceMoon,
         )
     }
+
+    private fun pendingVerdict(balance: Double?) = ClaimVerdict(
+        state = "pending",
+        reason = "HOT is still processing the claim",
+        balance = balance,
+    )
 }

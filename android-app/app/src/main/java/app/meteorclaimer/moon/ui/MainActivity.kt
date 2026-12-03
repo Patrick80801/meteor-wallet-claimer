@@ -4,12 +4,14 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlarmManager
+import android.app.AlertDialog
 import android.app.KeyguardManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
+import android.graphics.Typeface
 import android.net.Uri
 import android.net.http.SslError
 import android.os.Build
@@ -18,12 +20,14 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
+import android.text.InputType
 import android.util.Log
 import android.util.TypedValue
 import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
 import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
 import android.webkit.RenderProcessGoneDetail
@@ -35,9 +39,11 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -47,11 +53,13 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.descendants
+import androidx.lifecycle.Lifecycle
 import app.meteorclaimer.moon.R
 import app.meteorclaimer.moon.core.NearMoonMath
 import app.meteorclaimer.moon.core.SecurityAudit
 import app.meteorclaimer.moon.core.ServiceLocator
 import app.meteorclaimer.moon.core.WalletAccount
+import app.meteorclaimer.moon.engine.ClaimEngine
 import app.meteorclaimer.moon.engine.ClaimForegroundService
 import app.meteorclaimer.moon.engine.ClaimScheduler
 import app.meteorclaimer.moon.engine.HotAutomationJs
@@ -70,7 +78,6 @@ import org.json.JSONObject
 import java.util.concurrent.atomic.AtomicBoolean
 
 class MainActivity : ComponentActivity(), UpdateHost {
-    private lateinit var engineWebViewHost: FrameLayout
     private lateinit var uiWebViewContainer: FrameLayout
     private lateinit var bootSplash: View
     private lateinit var overlayContainer: LinearLayout
@@ -90,7 +97,13 @@ class MainActivity : ComponentActivity(), UpdateHost {
     private var vaultWebView: WebView? = null
 
     private var activeBrowserWalletId: String? = null
+    private var activeBrowserProfileGen: Int = 0
     private var enableSessionOnClose: Boolean = false
+
+    /** What the Vault Browser's main button says now: Save 24/7 & Close, or Cancel. */
+    private var doneButtonSaves: Boolean = false
+    private var passwordDialog: AlertDialog? = null
+    private var staleProfilesDeleted = false
     private var lastTopDp: Float = 0f
     private var lastBottomDp: Float = 0f
 
@@ -134,6 +147,7 @@ class MainActivity : ComponentActivity(), UpdateHost {
         val errCb = pendingCredError
         pendingCredSuccess = null
         pendingCredError = null
+        onIdentityPromptEnded(passed = result.resultCode == Activity.RESULT_OK)
         if (result.resultCode == Activity.RESULT_OK) {
             okCb?.invoke()
         } else {
@@ -158,8 +172,6 @@ class MainActivity : ComponentActivity(), UpdateHost {
         ServiceLocator.init(applicationContext)
         ClaimForegroundService.ensureChannels(applicationContext) // includes the "App updates" channel
 
-        engineWebViewHost = findViewById(R.id.engine_webview_host)
-        ServiceLocator.engine.attachHost(engineWebViewHost)
         uiWebViewContainer = findViewById(R.id.ui_webview_container)
         bootSplash = findViewById(R.id.boot_splash)
         overlayContainer = findViewById(R.id.vault_browser_overlay)
@@ -198,10 +210,11 @@ class MainActivity : ComponentActivity(), UpdateHost {
             SecurityAudit.isRootIndicatorPresent()
 
             val hasAutoWallets = wallets.any { it.autoClaimEnabled }
+            val hasSignIns = wallets.any { it.authMode != WalletAccount.AUTH_NONE } // also those where 24/7 is paused
 
             runOnUiThread {
                 applyScreenShield(settings.screenShieldEnabled)
-                if (settings.biometricLockEnabled && DeviceAuthHelper.isDeviceSecure(this@MainActivity) && hasAutoWallets) {
+                if (settings.biometricLockEnabled && DeviceAuthHelper.isDeviceSecure(this@MainActivity) && hasSignIns) {
                     showLockOverlay(triggerAuth = true)
                 }
             }
@@ -229,6 +242,14 @@ class MainActivity : ComponentActivity(), UpdateHost {
         suppressNextBackgroundLock = true
     }
 
+    /**
+     * Android mostly draws the biometric prompt over the app without pausing it. Then the next return to the app isn't the one
+     * from the prompt and must lock as usual. The same goes for a prompt that ended because the user left the app.
+     */
+    fun onIdentityPromptEnded(passed: Boolean) {
+        if (!passed || lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) suppressNextBackgroundLock = false
+    }
+
     @Suppress("DEPRECATION")
     fun launchConfirmDeviceCredential(
         title: String,
@@ -250,6 +271,7 @@ class MainActivity : ComponentActivity(), UpdateHost {
         }.onFailure {
             pendingCredSuccess = null
             pendingCredError = null
+            onIdentityPromptEnded(passed = false)
             onError("Could not launch lock verification")
         }
     }
@@ -262,6 +284,8 @@ class MainActivity : ComponentActivity(), UpdateHost {
 
     private fun showLockOverlay(triggerAuth: Boolean) {
         if (!DeviceAuthHelper.isDeviceSecure(this)) return
+        // A dialog has a window of its own, which would stay on top of the lock.
+        dismissPasswordDialog()
         isVaultLocked = true
         lockShieldOverlay.visibility = View.VISIBLE
         syncUiCovered()
@@ -382,6 +406,7 @@ class MainActivity : ComponentActivity(), UpdateHost {
                     pushStateToUi()
                     openUpdateSheetIfRequested()
                     syncUiCovered(force = true)
+                    deleteStaleProfilesOnce()
                     if (bootSplash.visibility == View.VISIBLE) {
                         bootSplash.animate()
                             .alpha(0f)
@@ -438,12 +463,25 @@ class MainActivity : ComponentActivity(), UpdateHost {
 
         vbDoneBtn.setOnClickListener {
             performHaptic("medium")
-            saveSessionAndCloseOverlay()
+            saveSessionAndCloseOverlay(tappedSave = doneButtonSaves)
         }
     }
 
+    /** Waits for the UI page, because working with profiles loads Chromium and that would hold up the app's start. */
+    private fun deleteStaleProfilesOnce() {
+        if (staleProfilesDeleted) return
+        staleProfilesDeleted = true
+        ioScope.launch {
+            ServiceLocator.store.getWallets() // read from disk here if need be, rather than on the main thread
+            runOnUiThread {
+                WebViewProfileHelper.deleteStaleProfiles(applicationContext, ServiceLocator.store.getWallets())
+            }
+        }
+    }
+
+    /** Null if the wallet's own profile didn't open, see [WebViewProfileHelper.applyWalletProfile]. */
     @SuppressLint("SetJavaScriptEnabled")
-    private fun createVaultWebView(wallet: WalletAccount): WebView {
+    private fun createVaultWebView(wallet: WalletAccount): WebView? {
         val wv = WebView(this).apply {
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -466,7 +504,10 @@ class MainActivity : ComponentActivity(), UpdateHost {
                 mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             }
         }
-        WebViewProfileHelper.applyWalletProfile(wv, wallet.id)
+        if (!WebViewProfileHelper.applyWalletProfile(wv, wallet)) {
+            wv.destroy()
+            return null
+        }
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(wv, true)
 
@@ -601,7 +642,7 @@ class MainActivity : ComponentActivity(), UpdateHost {
                         if (vwv != null && vwv.canGoBack()) {
                             vwv.goBack()
                         } else {
-                            saveSessionAndCloseOverlay()
+                            saveSessionAndCloseOverlay(tappedSave = false)
                         }
                     } else {
                         val wv = uiWebView
@@ -626,6 +667,9 @@ class MainActivity : ComponentActivity(), UpdateHost {
 
     private data class VerifiedSessionInfo(
         val loggedIn: Boolean,
+        val locked: Boolean,
+        /** Meteor keeps this vault without a password and opens it by itself. */
+        val noPassword: Boolean,
         val accountId: String?,
         val allAccounts: Set<String>,
     )
@@ -635,6 +679,7 @@ class MainActivity : ComponentActivity(), UpdateHost {
             val json = if (raw == null || raw == "null") "{}" else JSONObject("{\"v\":$raw}").getString("v")
             val obj = JSONObject(json)
             val loggedIn = obj.optBoolean("loggedIn", false)
+            val locked = obj.optBoolean("locked", false)
             val rawAccount = if (obj.isNull("accountId")) "" else obj.optString("accountId", "").trim().lowercase()
             val accountId = if (rawAccount.isEmpty() || rawAccount == "null") null else rawAccount
             val arr = obj.optJSONArray("allAccounts")
@@ -647,18 +692,26 @@ class MainActivity : ComponentActivity(), UpdateHost {
                     }
                 }
             }
-            VerifiedSessionInfo(loggedIn = loggedIn, accountId = accountId, allAccounts = set)
+            VerifiedSessionInfo(
+                loggedIn = loggedIn,
+                locked = locked,
+                noPassword = obj.optBoolean("noPassword", false),
+                accountId = accountId,
+                allAccounts = set,
+            )
         } catch (_: Exception) {
-            VerifiedSessionInfo(loggedIn = false, accountId = null, allAccounts = emptySet())
+            VerifiedSessionInfo(loggedIn = false, locked = false, noPassword = false, accountId = null, allAccounts = emptySet())
         }
     }
 
     private fun isSessionMatchingWallet(wallet: WalletAccount, res: VerifiedSessionInfo): Boolean {
         if (!res.loggedIn) return false
         val expected = wallet.accountId.lowercase()
-        if (res.accountId == expected || res.allAccounts.contains(expected)) return true
+        if (res.accountId == expected) return true
+        // Meteor harvests for the account that is selected, so it isn't enough that the vault holds the right one too.
+        if (wallet.protocol != WalletAccount.PROTOCOL_HOT) return false
         // HOT Wallet stores encrypted session immediately before account-prefixed cache keys appear
-        return wallet.protocol == WalletAccount.PROTOCOL_HOT && res.accountId == null && res.allAccounts.isEmpty()
+        return expected in res.allAccounts || (res.accountId == null && res.allAccounts.isEmpty())
     }
 
     private fun verifyScriptFor(wallet: WalletAccount): String =
@@ -668,16 +721,29 @@ class MainActivity : ComponentActivity(), UpdateHost {
             MeteorAutomationJs.buildVerifySessionScript()
         }
 
+    /**
+     * The wallet whose Vault Browser is open. If it was reset or removed since, this closes the browser and returns null:
+     * the page would go on using a profile that is being erased, and a sign-in there would be lost.
+     */
+    private fun walletInBrowserOrClose(): WalletAccount? {
+        val wallet = ServiceLocator.store.getWallets().firstOrNull { it.id == activeBrowserWalletId }
+        if (wallet != null && wallet.profileGen == activeBrowserProfileGen) return wallet
+        closeVaultBrowserOverlay()
+        if (wallet != null) notifyUiToast("${wallet.name} was reset in the meantime — open its Vault again", isError = true)
+        return null
+    }
+
     private fun pollVaultSessionOnce() {
         val wv = vaultWebView ?: return
         val wid = activeBrowserWalletId ?: return
-        val wallet = ServiceLocator.store.getWallets().firstOrNull { it.id == wid } ?: return
+        val wallet = walletInBrowserOrClose() ?: return
         val expected = wallet.accountId.lowercase()
 
         wv.evaluateJavascript(verifyScriptFor(wallet)) { raw ->
             if (activeBrowserWalletId != wid || vaultWebView == null) return@evaluateJavascript
             val res = parseSessionResult(raw)
             val matching = isSessionMatchingWallet(wallet, res)
+            doneButtonSaves = matching
             when {
                 matching -> {
                     vbSubtitle.text = "✓ Signed in · $expected"
@@ -688,17 +754,15 @@ class MainActivity : ComponentActivity(), UpdateHost {
                     vbDoneBtn.setBackgroundResource(R.drawable.bg_pill_pearl)
                     vbDoneBtn.setTextColor(0xFF07090D.toInt())
                 }
-                res.loggedIn -> {
-                    vbSubtitle.text = "⚠ Signed into ${res.accountId ?: "other"} (need $expected)"
-                    vbSubtitle.setTextColor(0xFFFBBF24.toInt())
-                    vbHarvestBtn.visibility = View.GONE
-                    vbDoneBtn.text = "Cancel"
-                    vbDoneBtn.setBackgroundResource(R.drawable.bg_pill_glass)
-                    vbDoneBtn.setTextColor(0xFFF6F8FC.toInt())
-                }
                 else -> {
-                    vbSubtitle.text = "Sign in to $expected to enable 24/7"
-                    vbSubtitle.setTextColor(0xFF8FA2BE.toInt())
+                    vbSubtitle.text = when {
+                        res.loggedIn -> "⚠ Signed into ${res.accountId ?: "other"} (need $expected)"
+                        // This vault's password is one that Eclipse made up, so the user can't unlock it and needn't.
+                        res.locked && wallet.authMode == WalletAccount.AUTH_KEY -> "Locked · only Eclipse can open it"
+                        res.locked -> "Locked · enter your Meteor password"
+                        else -> "Sign in to $expected to enable 24/7"
+                    }
+                    vbSubtitle.setTextColor((if (res.loggedIn || res.locked) 0xFFFBBF24 else 0xFF8FA2BE).toInt())
                     vbHarvestBtn.visibility = View.GONE
                     vbDoneBtn.text = "Cancel"
                     vbDoneBtn.setBackgroundResource(R.drawable.bg_pill_glass)
@@ -708,10 +772,20 @@ class MainActivity : ComponentActivity(), UpdateHost {
         }
     }
 
-    fun openVaultBrowserOverlay(wallet: WalletAccount, enableOnSave: Boolean) {
+    fun openVaultBrowserOverlay(walletId: String, enableOnSave: Boolean) {
         closeVaultBrowserOverlay()
+        val wallet = ServiceLocator.store.getWallets().firstOrNull { it.id == walletId } ?: return
+        val mayHoldVault = WebViewProfileHelper.mayHoldVault(wallet)
+        val wv = createVaultWebView(wallet)
+        if (wv == null) {
+            notifyUiToast("Couldn't open this wallet's private browser profile — restart Eclipse and try again", isError = true)
+            return
+        }
         activeBrowserWalletId = wallet.id
+        activeBrowserProfileGen = wallet.profileGen
+        ServiceLocator.engine.walletInBrowser = wallet.id
         enableSessionOnClose = enableOnSave
+        doneButtonSaves = false
         vbTitle.text = "${wallet.name} · ${wallet.tokenSymbol}"
         vbSubtitle.text = "Sign in to ${wallet.accountId} to enable 24/7"
         vbSubtitle.setTextColor(0xFF8FA2BE.toInt())
@@ -723,7 +797,6 @@ class MainActivity : ComponentActivity(), UpdateHost {
         vbProgress.progress = 0
         vbProgress.visibility = View.VISIBLE
 
-        val wv = createVaultWebView(wallet)
         vaultWebView = wv
         vaultWebViewContainer.removeAllViews()
         vaultWebViewContainer.addView(wv)
@@ -734,7 +807,8 @@ class MainActivity : ComponentActivity(), UpdateHost {
         syncUiCovered()
 
         val isHot = wallet.protocol == WalletAccount.PROTOCOL_HOT
-        val url = if (enableOnSave && wallet.authMode == WalletAccount.AUTH_NONE) {
+        // Someone who already has a vault here would be stuck on the import page, even after unlocking it.
+        val url = if (enableOnSave && !mayHoldVault) {
             if (isHot) NearMoonMath.HOT_IMPORT_URL else NearMoonMath.METEOR_IMPORT_URL
         } else {
             if (isHot) NearMoonMath.HOT_APP_URL else NearMoonMath.METEOR_HARVEST_URL
@@ -744,72 +818,68 @@ class MainActivity : ComponentActivity(), UpdateHost {
         sessionPollHandler.postDelayed(sessionPollRunnable, SESSION_POLL_MS)
     }
 
-    private fun saveSessionAndCloseOverlay() {
+    /**
+     * Whatever the user did in the browser stays in the wallet's profile. This only decides whether 24/7 can run on it.
+     * [tappedSave] is false when they went back instead.
+     */
+    private fun saveSessionAndCloseOverlay(tappedSave: Boolean) {
         sessionPollHandler.removeCallbacks(sessionPollRunnable)
-        val walletId = activeBrowserWalletId
         val wv = vaultWebView
         val wasEnablingSession = enableSessionOnClose
-        if (walletId == null || wv == null) {
+        if (wv == null) {
             closeVaultBrowserOverlay()
             return
         }
+        val wallet = walletInBrowserOrClose() ?: return
 
-        val currentWallet = ServiceLocator.store.getWallets().firstOrNull { it.id == walletId }
-        val verifyScript = currentWallet?.let { verifyScriptFor(it) } ?: MeteorAutomationJs.buildVerifySessionScript()
-
-        wv.evaluateJavascript(verifyScript) { raw ->
+        wv.evaluateJavascript(verifyScriptFor(wallet)) { raw ->
+            if (vaultWebView !== wv || passwordDialog != null) return@evaluateJavascript // answer to a second tap
+            if (isVaultLocked) return@evaluateJavascript // the app was locked meanwhile, and a dialog would cover the lock
+            val w = walletInBrowserOrClose() ?: return@evaluateJavascript
             val res = parseSessionResult(raw)
             val store = ServiceLocator.store
-            val w = store.getWallets().firstOrNull { it.id == walletId }
+            val matching = isSessionMatchingWallet(w, res)
             var toastMsg: String? = null
             var toastErr = false
 
-            if (w != null) {
-                val matching = isSessionMatchingWallet(w, res)
-                val protoLabel = if (w.protocol == WalletAccount.PROTOCOL_HOT) "HOT Wallet" else "Meteor"
-                when {
-                    matching && (wasEnablingSession || w.authMode == WalletAccount.AUTH_NONE) -> {
-                        store.updateWallet(walletId) { cur ->
-                            cur.copy(
-                                autoClaimEnabled = true,
-                                authMode = WalletAccount.AUTH_SESSION,
-                                encryptedSecret = null,
-                                encryptedPassword = null,
-                                keyShredded = false,
-                                lastOutcome = "Interactive $protoLabel session verified",
-                            )
+            when {
+                matching && w.protocol == WalletAccount.PROTOCOL_MOON -> {
+                    val canUnlock = w.authMode == WalletAccount.AUTH_SESSION && (w.encryptedPassword != null || res.noPassword)
+                    val askAgain = tappedSave && ClaimEngine.SAVE_PASSWORD_AGAIN in w.lastOutcome.orEmpty()
+                    when {
+                        w.autoClaimEnabled && canUnlock && !askAgain -> {}
+                        tappedSave && res.noPassword -> {
+                            turnOn247(w, encryptedPassword = null, outcome = "Checking your Meteor sign-in…")
+                            closeVaultBrowserOverlay()
+                            bridge.provisionAndArmWallet(w.id)
+                            return@evaluateJavascript
                         }
-                        val s = store.getSettings()
-                        if (!s.watcherEnabled) store.saveSettings(s.copy(watcherEnabled = true))
-                        ClaimScheduler.scheduleNextAlarm(applicationContext, store)
-                        runCatching { ClaimForegroundService.start(applicationContext, ClaimForegroundService.ACTION_START) }
-                        store.appendLog(w.name, "Enabled 24/7 after verifying signed-in $protoLabel session", "success")
-                        toastMsg = "Saved ${w.name} 24/7 session"
+                        tappedSave -> {
+                            askForMeteorPassword()
+                            return@evaluateJavascript
+                        }
+                        w.authMode != WalletAccount.AUTH_SESSION -> toastMsg = keepSignInWithout247(w)
                     }
-                    res.loggedIn && !matching -> {
-                        val msg = "Signed into ${res.accountId ?: "another account"} instead of ${w.accountId} — 24/7 not enabled"
-                        if (w.authMode == WalletAccount.AUTH_NONE) {
-                            WebViewProfileHelper.deleteWalletProfile(walletId)
-                        }
-                        store.appendLog(w.name, msg, "warn")
-                        toastMsg = msg
-                        toastErr = true
-                    }
-                    !res.loggedIn && w.authMode == WalletAccount.AUTH_NONE -> {
-                        // Wipe any partial or empty localStorage profile so unauthenticated tabs stay clean
-                        WebViewProfileHelper.deleteWalletProfile(walletId)
-                        store.updateWallet(walletId) { cur ->
-                            cur.copy(
-                                autoClaimEnabled = false,
-                                authMode = WalletAccount.AUTH_NONE,
-                                encryptedSecret = null,
-                                encryptedPassword = null,
-                                keyShredded = false,
-                            )
-                        }
-                        if (wasEnablingSession) {
-                            toastMsg = "Sign-in not completed — 24/7 remains off"
-                        }
+                }
+                matching && (wasEnablingSession || w.authMode == WalletAccount.AUTH_NONE || (tappedSave && !w.autoClaimEnabled)) -> {
+                    turnOn247(w, encryptedPassword = null, outcome = "Interactive HOT Wallet session verified")
+                    ClaimScheduler.scheduleNextAlarm(applicationContext, store)
+                    runCatching { ClaimForegroundService.start(applicationContext, ClaimForegroundService.ACTION_START) }
+                    store.appendLog(w.name, "Enabled 24/7 after verifying signed-in HOT Wallet session", "success")
+                    toastMsg = "Saved ${w.name} 24/7 session"
+                }
+                res.loggedIn && !matching -> {
+                    val msg = "Signed into ${res.accountId ?: "another account"} instead of ${w.accountId} — 24/7 not enabled"
+                    store.appendLog(w.name, msg, "warn")
+                    toastMsg = msg
+                    toastErr = true
+                }
+                !res.loggedIn && wasEnablingSession -> {
+                    toastMsg = if (res.locked) {
+                        // Maybe Eclipse 2.2.0 made up this vault's password and then signed the wallet out.
+                        "Meteor is still locked, so 24/7 stays off. If you never set its password, enable 24/7 with your key"
+                    } else {
+                        "Sign-in not completed — 24/7 remains off"
                     }
                 }
             }
@@ -822,9 +892,136 @@ class MainActivity : ComponentActivity(), UpdateHost {
         }
     }
 
+    /**
+     * Meteor locks its vault again after a while, by default whenever its page reloads, and a claim starts with a fresh page.
+     * So Eclipse can only harvest around the clock if it has the password that the user has just opened Meteor with.
+     */
+    private fun askForMeteorPassword() {
+        val density = resources.displayMetrics.density
+        val message = TextView(this).apply {
+            setTextAppearance(android.R.style.TextAppearance_Material_Subhead) // as in a dialog without a view of its own
+            setPadding((4 * density).roundToInt(), 0, (4 * density).roundToInt(), 0) // in line with the line under the input
+            text = "Meteor locks itself again after a while, often as soon as its page reloads. To harvest for you around the " +
+                "clock, Eclipse needs your Meteor password. It's encrypted with this phone's Keystore and only ever typed into " +
+                "Meteor."
+        }
+        val input = EditText(this).apply {
+            hint = "Meteor password"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            typeface = Typeface.DEFAULT // the input type has set a monospaced one, also for the hint
+            imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding((20 * density).roundToInt(), 0, (20 * density).roundToInt(), 0)
+            addView(message)
+            addView(input)
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Keep 24/7 running")
+            // Not setMessage: next to a view, the message doesn't scroll, and with large text no room is left for the buttons.
+            .setView(ScrollView(this).apply { addView(content) })
+            .setPositiveButton("Turn on 24/7", null) // set below, so that a problem doesn't close the dialog
+            .setNegativeButton("Not now") { _, _ ->
+                val wallet = walletInBrowserOrClose() ?: return@setNegativeButton
+                val msg = keepSignInWithout247(wallet)
+                closeVaultBrowserOverlay()
+                msg?.let { notifyUiToast(it, isError = false) }
+            }
+            .setOnCancelListener {
+                passwordDialog = null
+                sessionPollHandler.removeCallbacks(sessionPollRunnable)
+                sessionPollHandler.post(sessionPollRunnable)
+            }
+            .create()
+        passwordDialog = dialog
+        // A dialog's window doesn't take these over from the activity.
+        dialog.window?.run {
+            if (this@MainActivity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0) {
+                addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            }
+            setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
+        }
+        dialog.show()
+        dialog.window?.decorView?.filterTouchesWhenObscured = true
+
+        val turnOn = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+        turnOn.setOnClickListener {
+            saveMeteorPassword(input.text.toString())?.let { problem -> input.error = problem }
+        }
+        input.setOnEditorActionListener { _, _, _ -> turnOn.performClick() }
+        input.requestFocus()
+    }
+
+    /** Returns what went wrong, or null once the password is saved and Eclipse is trying it out. */
+    private fun saveMeteorPassword(password: String): String? {
+        if (password.isEmpty()) return "Enter your Meteor password"
+        if (!SecurityAudit.isSafeForVaultCrypto(applicationContext)) {
+            return "Android Keystore refused sealing (debugger or tampered APK detected)"
+        }
+        val wallet = walletInBrowserOrClose() ?: return null
+        val crypto = ServiceLocator.crypto
+        val encrypted = crypto.encrypt(password, crypto.buildAad(wallet.id, wallet.accountId, wallet.protocol))
+            ?: return "Android Keystore encryption failed"
+
+        turnOn247(wallet, encrypted, outcome = "Checking your Meteor password…")
+        ServiceLocator.store.appendLog(wallet.name, "Sealed Meteor password with hardware Keystore")
+        closeVaultBrowserOverlay()
+        bridge.provisionAndArmWallet(wallet.id)
+        return null
+    }
+
+    /** From now on, 24/7 runs on the sign-in that the user made in the Vault Browser. */
+    private fun turnOn247(wallet: WalletAccount, encryptedPassword: String?, outcome: String) {
+        val store = ServiceLocator.store
+        store.updateWallet(wallet.id) { cur ->
+            cur.copy(
+                autoClaimEnabled = true,
+                authMode = WalletAccount.AUTH_SESSION,
+                encryptedSecret = null,
+                encryptedPassword = encryptedPassword,
+                keyShredded = false,
+                lastOutcome = outcome,
+            )
+        }
+        ServiceLocator.engine.stopOutdatedCheck()
+        val settings = store.getSettings()
+        if (!settings.watcherEnabled) store.saveSettings(settings.copy(watcherEnabled = true))
+    }
+
+    /** Returns the message to show for it, or null if there's nothing to change. */
+    private fun keepSignInWithout247(wallet: WalletAccount): String? {
+        // Maybe this is still the vault that Eclipse sealed a key in, which opens only as long as the wallet counts as sealed.
+        if (wallet.authMode == WalletAccount.AUTH_KEY && wallet.keyShredded) return null
+        // It was only about saving the password again. 24/7 goes on with the one that is saved.
+        if (wallet.autoClaimEnabled && wallet.encryptedPassword != null) return null
+        val store = ServiceLocator.store
+        store.updateWallet(wallet.id) { cur ->
+            cur.copy(
+                autoClaimEnabled = false,
+                authMode = WalletAccount.AUTH_SESSION,
+                encryptedSecret = null,
+                keyShredded = false,
+                scheduledClaimAtMs = 0L,
+                lastOutcome = "Signed in · 24/7 is off",
+            )
+        }
+        ServiceLocator.engine.stopOutdatedCheck()
+        ClaimScheduler.scheduleNextAlarm(applicationContext, store)
+        return "Signed in, but 24/7 is off until you tap Save 24/7 & Close in Vault".also { store.appendLog(wallet.name, it) }
+    }
+
+    private fun dismissPasswordDialog() {
+        passwordDialog?.dismiss()
+        passwordDialog = null
+    }
+
     private fun closeVaultBrowserOverlay() {
         sessionPollHandler.removeCallbacks(sessionPollRunnable)
+        dismissPasswordDialog()
         activeBrowserWalletId = null
+        ServiceLocator.engine.walletInBrowser = null
         enableSessionOnClose = false
         overlayContainer.visibility = View.GONE
         syncUiCovered()
@@ -1044,7 +1241,6 @@ class MainActivity : ComponentActivity(), UpdateHost {
         ServiceLocator.store.removeListener(storeListener)
         AppUpdater.removeListener(updateListener)
         AppUpdater.detachHost(this)
-        ServiceLocator.engine.detachHost(engineWebViewHost)
         closeVaultBrowserOverlay()
         destroyUiWebView()
         super.onDestroy()

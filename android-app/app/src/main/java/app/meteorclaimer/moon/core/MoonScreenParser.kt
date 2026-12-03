@@ -17,7 +17,7 @@ data class ParsedMoonScreen(
 )
 
 data class ClaimVerdict(
-    val state: String, // "verified" | "failed" | "unknown" | "skipped"
+    val state: String, // "verified" | "pending" (HOT only) | "failed" | "unknown"
     val how: String? = null,
     val claimed: Double? = null,
     val balance: Double? = null,
@@ -152,7 +152,8 @@ object MoonScreenParser {
         val rpcVerdict = if (beforeRpc != null && afterRpc != null) judgeRpcClaim(beforeRpc, afterRpc) else null
         if (rpcVerdict?.state == "verified") return rpcVerdict
 
-        val fallbackNextAt = afterRpc?.nextClaimAtMs?.takeIf { it > 0L }
+        // A node that lags behind still describes the previous cycle, which ended in the past.
+        val fallbackNextAt = afterRpc?.nextClaimAtMs?.takeIf { it > nowMs }
             ?: afterScreen?.nextHarvestSeconds?.let { nowMs + it * 1000L }
 
         if (beforeScreen?.balance != null && afterScreen?.balance != null) {

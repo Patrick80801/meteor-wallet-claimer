@@ -481,8 +481,8 @@ object HotAutomationJs {
             return out('wallet_loading_hot', 'Syncing existing HOT account state...');
         }
 
-        if (/Claiming\s+in\s+queue/i.test(text) || /^\s*Claiming(?:\.\.\.|…)?\s*$/im.test(text)) {
-            return out('claiming_wait', 'HOT claim queued on-chain...');
+        if (/\bClaiming\s+in\s+queue|\bClaiming\s*(?:\u2026|\.\.\.)|^\s*Claiming\s*$/im.test(text)) {
+            return out('claiming_wait', 'HOT is still processing a claim...');
         }
 
         var newsBtn = findButton(/Check\s+NEWS/i, false);

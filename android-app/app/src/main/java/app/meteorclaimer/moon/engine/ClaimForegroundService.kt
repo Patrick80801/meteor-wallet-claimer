@@ -80,7 +80,7 @@ class ClaimForegroundService : Service() {
                             walletId = wid,
                             force = true,
                             onClaimSuccess = ::notifyClaimSuccess,
-                            onManualAttentionNeeded = ::notifyAttention,
+                            onManualAttentionNeeded = { wallet, reason -> notifyAttention(applicationContext, wallet, reason) },
                         )
                         refreshWatcherNotification()
                         ClaimScheduler.scheduleNextAlarm(applicationContext, ServiceLocator.store)
@@ -122,7 +122,7 @@ class ClaimForegroundService : Service() {
         ServiceLocator.engine.runDueWallets(
             forceAll = forceAll,
             onClaimSuccess = ::notifyClaimSuccess,
-            onManualAttentionNeeded = ::notifyAttention,
+            onManualAttentionNeeded = { wallet, reason -> notifyAttention(applicationContext, wallet, reason) },
         )
         ClaimScheduler.scheduleNextAlarm(applicationContext, store)
         refreshWatcherNotification()
@@ -199,24 +199,6 @@ class ClaimForegroundService : Service() {
         nm.notify(NOTIF_EVENT_BASE + wallet.id.hashCode().and(0x0FFF), notif)
     }
 
-    private fun notifyAttention(wallet: WalletAccount, reason: String) {
-        val nm = getSystemService(NotificationManager::class.java)
-        val openPi = PendingIntent.getActivity(
-            this,
-            11,
-            Intent(this, MainActivity::class.java),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-        val notif = NotificationCompat.Builder(this, CHANNEL_EVENTS)
-            .setSmallIcon(R.drawable.ic_moon_notif)
-            .setContentTitle("${wallet.name} needs attention")
-            .setContentText(reason)
-            .setAutoCancel(true)
-            .setContentIntent(openPi)
-            .build()
-        nm.notify(NOTIF_ALERT_BASE + wallet.id.hashCode().and(0x0FFF), notif)
-    }
-
     private fun stopForegroundCompat() {
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
     }
@@ -267,6 +249,25 @@ class ClaimForegroundService : Service() {
             nm.createNotificationChannel(watcher)
             nm.createNotificationChannel(events)
             AppUpdater.ensureChannel(context)
+        }
+
+        fun notifyAttention(context: Context, wallet: WalletAccount, reason: String) {
+            val nm = context.getSystemService(NotificationManager::class.java)
+            val openPi = PendingIntent.getActivity(
+                context,
+                11,
+                Intent(context, MainActivity::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            val notif = NotificationCompat.Builder(context, CHANNEL_EVENTS)
+                .setSmallIcon(R.drawable.ic_moon_notif)
+                .setContentTitle("${wallet.name} needs attention")
+                .setContentText(reason)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(reason)) // says what to do, and needs more than one line
+                .setAutoCancel(true)
+                .setContentIntent(openPi)
+                .build()
+            nm.notify(NOTIF_ALERT_BASE + wallet.id.hashCode().and(0x0FFF), notif)
         }
 
         fun start(context: Context, action: String = ACTION_START, walletId: String? = null) {

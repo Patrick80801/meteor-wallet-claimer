@@ -2,6 +2,7 @@ package app.meteorclaimer.moon.core
 
 import android.util.Base64
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -51,6 +52,7 @@ class NearRpcClient {
 
         var lastErr: Exception? = null
         for (rpc in rpcEndpoints(customRpcUrl)) {
+            ensureActive() // nobody is waiting for the answer any more
             var conn: HttpURLConnection? = null
             try {
                 conn = (URL(rpc).openConnection() as HttpsURLConnection).apply {
@@ -221,9 +223,19 @@ class NearRpcClient {
         wallet: WalletAccount,
         settings: AppSettings,
         nowMs: Long = System.currentTimeMillis(),
+    ): WalletAccount =
+        saveStatus(store, wallet, settings, fetchVaultStatus(wallet.accountId, wallet.protocol, settings.rpcUrl, nowMs), nowMs)
+
+    /** Saves what the chain says about a wallet, along with a claim that it shows for the first time. */
+    fun saveStatus(
+        store: AppStore,
+        wallet: WalletAccount,
+        settings: AppSettings,
+        status: VaultStatus,
+        nowMs: Long = System.currentTimeMillis(),
     ): WalletAccount {
-        val status = fetchVaultStatus(wallet.accountId, wallet.protocol, settings.rpcUrl, nowMs)
-        if (status.initialized && wallet.lastHarvestedAtMs > 0L && status.lastHarvestedAtMs > wallet.lastHarvestedAtMs) {
+        val isNewClaim = status.initialized && wallet.lastHarvestedAtMs > 0L && status.lastHarvestedAtMs > wallet.lastHarvestedAtMs
+        if (isNewClaim) {
             val delta = max(0.0, NearMoonMath.round8(status.balanceMoon - wallet.lastBalanceMoon))
             store.recordClaim(
                 ClaimRecord(
@@ -244,6 +256,8 @@ class NearRpcClient {
             if (status.initialized) {
                 val nextSchedule = when {
                     !cur.autoClaimEnabled -> 0L
+                    // A key that couldn't be imported yet is tried again soon, and not only when the next claim is due.
+                    cur.authMode == WalletAccount.AUTH_KEY && !cur.keyShredded && cur.scheduledClaimAtMs > 0L -> cur.scheduledClaimAtMs
                     status.isReady && cur.scheduledClaimAtMs > nowMs -> cur.scheduledClaimAtMs
                     status.isReady -> cur.scheduledClaimAtMs.takeIf { it > 0L } ?: nowMs
                     cur.scheduledClaimAtMs > status.nextClaimAtMs -> cur.scheduledClaimAtMs
@@ -268,6 +282,8 @@ class NearRpcClient {
                     lastNextClaimAtMs = status.nextClaimAtMs,
                     scheduledClaimAtMs = nextSchedule,
                     lastCheckedAtMs = nowMs,
+                    // The last check may have left a warning about this claim. If 24/7 is off, it says why, so that has to stay.
+                    lastOutcome = if (isNewClaim && cur.autoClaimEnabled) "Claim confirmed on NEAR" else cur.lastOutcome,
                 )
             } else {
                 cur.copy(

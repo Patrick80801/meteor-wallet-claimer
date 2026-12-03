@@ -26,7 +26,8 @@ object DeviceAuthHelper {
                 onSuccess()
                 return@runOnUiThread
             }
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+            // Before Android 10 a biometric prompt can't offer the PIN as well, and asking it to crashes the app.
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
                 activity.launchConfirmDeviceCredential(title, subtitle, onSuccess, onError)
                 return@runOnUiThread
             }
@@ -49,10 +50,12 @@ object DeviceAuthHelper {
                 val prompt = builder.build()
                 val callback = object : BiometricPrompt.AuthenticationCallback() {
                     override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult?) {
+                        activity.onIdentityPromptEnded(passed = true)
                         onSuccess()
                     }
 
                     override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) {
+                        activity.onIdentityPromptEnded(passed = false)
                         if (errorCode == BiometricPrompt.BIOMETRIC_ERROR_NO_BIOMETRICS ||
                             errorCode == BiometricPrompt.BIOMETRIC_ERROR_HW_NOT_PRESENT ||
                             errorCode == BiometricPrompt.BIOMETRIC_ERROR_HW_UNAVAILABLE
