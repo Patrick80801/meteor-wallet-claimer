@@ -563,7 +563,7 @@
                             <span class="seg-thumb" aria-hidden="true"></span>
                             <button type="button" class="seg-opt rpc-chip" role="radio" data-rpc="https://free.rpc.fastnear.com" data-label="FastNEAR">FastNEAR</button>
                             <button type="button" class="seg-opt rpc-chip" role="radio" data-rpc="https://rpc.mainnet.near.org" data-label="Official">Official</button>
-                            <button type="button" class="seg-opt rpc-chip" role="radio" data-rpc="https://near.lava.build" data-label="Lava">Lava</button>
+                            <button type="button" class="seg-opt rpc-chip" role="radio" data-rpc="https://near.drpc.org" data-label="dRPC">dRPC</button>
                         </div>
                         <div style="margin-top: 8px;">
                             <button id="rpc-custom-toggle" class="link-btn" type="button" aria-expanded="false" aria-controls="rpc-wrap">
@@ -681,7 +681,7 @@
                     <button id="menu-open-browser" class="menu-item" type="button"><span class="menu-ico"><svg class="ico"><use href="#i-browser" /></svg></span>Open Vault Browser</button>
                     <button id="menu-copy-id" class="menu-item" type="button"><span class="menu-ico"><svg class="ico"><use href="#i-copy" /></svg></span>Copy account ID</button>
                     <button id="menu-rename" class="menu-item" type="button"><span class="menu-ico"><svg class="ico"><use href="#i-pencil" /></svg></span>Rename</button>
-                    <button id="menu-disable-auto" class="menu-item is-warn hidden" type="button"><span class="menu-ico"><svg class="ico"><use href="#i-pause" /></svg></span>Pause 24/7 &amp; wipe key</button>
+                    <button id="menu-disable-auto" class="menu-item is-warn hidden" type="button"><span class="menu-ico"><svg class="ico"><use href="#i-pause" /></svg></span><span id="menu-disable-label">Pause 24/7 &amp; wipe key</span></button>
                     <button id="menu-remove" class="menu-item is-danger" type="button"><span class="menu-ico"><svg class="ico"><use href="#i-trash" /></svg></span>Remove wallet</button>
                 </div>
                 <button id="menu-close" class="btn btn-ghost btn-block" type="button" style="margin-top: 12px;">Close</button>
@@ -720,7 +720,7 @@
                     <button type="button" id="enroll-mode-session" class="option-card is-selected" role="radio" aria-checked="true" data-em="session">
                         <span class="option-radio" aria-hidden="true"></span>
                         <span class="option-title">Vault Browser <span class="rec-tag">Recommended</span></span>
-                        <span class="option-copy">Sign in once inside an isolated browser. Eclipse keeps that session &mdash; no key ever typed here.</span>
+                        <span class="option-copy">Sign in inside an isolated browser. For Harvest Moon, Eclipse also seals your Meteor password to unlock it for each claim.</span>
                     </button>
                     <button type="button" id="enroll-mode-key" class="option-card" role="radio" aria-checked="false" data-em="key">
                         <span class="option-radio" aria-hidden="true"></span>
@@ -768,7 +768,7 @@
                             <span id="secret-detect-pill" class="id-status">Sealed → imported → shredded</span>
                         </div>
                     </div>
-                    <p class="pane-note"><svg class="ico" aria-hidden="true"><use href="#i-shield-check" /></svg><span>Clipboard is scrubbed after sealing. The raw key is never stored or logged.</span></p>
+                    <p class="pane-note"><svg class="ico" aria-hidden="true"><use href="#i-shield-check" /></svg><span>Clipboard is scrubbed after sealing. The raw key is never stored or logged. This wallet&rsquo;s Vault Browser starts over empty, so first back up any account that exists only there.</span></p>
                     <div class="sheet-actions">
                         <button id="cancel-enroll-btn" class="btn btn-ghost" type="button">Cancel</button>
                         <button id="enroll-submit-btn" class="btn btn-primary flex-1" type="submit">

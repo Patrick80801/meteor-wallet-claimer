@@ -183,6 +183,7 @@ class AppStore(
                     put("encryptedSecret", w.encryptedSecret ?: "")
                     put("encryptedPassword", w.encryptedPassword ?: "")
                     put("keyShredded", w.keyShredded)
+                    put("profileGen", w.profileGen)
                     put("lastBalanceMoon", w.lastBalanceMoon)
                     put("lastRatePerHour", w.lastRatePerHour)
                     put("lastVaultLevel", w.lastVaultLevel)
@@ -296,6 +297,7 @@ class AppStore(
                             encryptedSecret = if (badMac) null else o.optString("encryptedSecret", "").ifEmpty { null },
                             encryptedPassword = if (badMac) null else o.optString("encryptedPassword", "").ifEmpty { null },
                             keyShredded = if (badMac) false else o.optBoolean("keyShredded", false),
+                            profileGen = o.optInt("profileGen", 0),
                             lastBalanceMoon = o.optDouble("lastBalanceMoon", 0.0),
                             lastRatePerHour = o.optDouble("lastRatePerHour", 0.0),
                             lastVaultLevel = o.optInt("lastVaultLevel", 0),
@@ -332,9 +334,11 @@ class AppStore(
         return result
     }
 
-    fun saveWallets(wallets: List<WalletAccount>) {
+    /** Adds or removes wallets in one step, so that what a running check saves at the same moment isn't lost. */
+    fun changeWallets(change: (List<WalletAccount>) -> List<WalletAccount>) {
+        val current = getWallets()
         synchronized(lock) {
-            walletsCache = wallets.toList()
+            walletsCache = change(walletsCache ?: current)
             warnedTamperedWallets = false
         }
         dirtyWallets.set(true)

@@ -8,12 +8,14 @@ import android.os.Build
 import android.os.PowerManager
 import android.webkit.JavascriptInterface
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
 import app.meteorclaimer.moon.core.NearMoonMath
 import app.meteorclaimer.moon.core.SecurityAudit
 import app.meteorclaimer.moon.core.ServiceLocator
 import app.meteorclaimer.moon.core.WalletAccount
 import app.meteorclaimer.moon.engine.ClaimForegroundService
 import app.meteorclaimer.moon.engine.ClaimScheduler
+import app.meteorclaimer.moon.engine.EngineCheckOutcome
 import app.meteorclaimer.moon.engine.WebViewProfileHelper
 import app.meteorclaimer.moon.update.AppUpdater
 import kotlinx.coroutines.CoroutineScope
@@ -21,6 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -69,6 +72,7 @@ class AndroidBridge(
                     put("protocol", w.protocol)
                     put("autoClaimEnabled", w.autoClaimEnabled)
                     put("authMode", w.authMode)
+                    put("profileGen", w.profileGen)
                     put("hasSecret", !w.encryptedSecret.isNullOrEmpty())
                     put("keyShredded", w.keyShredded)
                     put("claiming", activeClaimWalletIds.contains(w.id))
@@ -212,7 +216,7 @@ class AndroidBridge(
                 accountId = accountId,
                 protocol = protocol,
             )
-            store.saveWallets(current + wallet)
+            store.changeWallets { it + wallet }
             store.appendLog(label, "Added ${wallet.tokenSymbol} wallet ($accountId)")
 
             scope.launch {
@@ -248,12 +252,9 @@ class AndroidBridge(
             val store = ServiceLocator.store
             val target = store.getWallets().firstOrNull { it.id == id }
                 ?: return errorJson("Wallet not found.")
-            val next = store.getWallets().filterNot { it.id == id }
-            store.saveWallets(next)
+            store.changeWallets { wallets -> wallets.filterNot { it.id == id } }
 
-            activity.runOnUiThread {
-                WebViewProfileHelper.deleteWalletProfile(id)
-            }
+            eraseOldSignIn(target)
             scope.launch {
                 ClaimScheduler.scheduleNextAlarm(activity.applicationContext, store)
                 store.appendLog(target.name, "Removed wallet and wiped local session/key")
@@ -292,13 +293,13 @@ class AndroidBridge(
                     encryptedSecret = encrypted,
                     encryptedPassword = null,
                     keyShredded = false,
+                    // If this wallet's profile already held a vault, Meteor would ask for that vault's password first.
+                    profileGen = cur.profileGen + 1,
                     lastOutcome = "Importing & shredding key into isolated vault…",
                 )
             }
-            val curSettings = store.getSettings()
-            if (!curSettings.watcherEnabled) {
-                store.saveSettings(curSettings.copy(watcherEnabled = true))
-            }
+            eraseOldSignIn(wallet)
+            turnOnWatcher()
             activity.runOnUiThread {
                 activity.scrubClipboardIfSensitive(force = true)
             }
@@ -320,17 +321,22 @@ class AndroidBridge(
             val wallet = ServiceLocator.store.getWallets().firstOrNull { it.id == id }
                 ?: return errorJson("Wallet not found.")
 
-            if (wallet.authMode != WalletAccount.AUTH_NONE && DeviceAuthHelper.isDeviceSecure(activity)) {
-                DeviceAuthHelper.authenticate(
-                    activity = activity,
-                    title = "Unlock ${wallet.name} Vault",
-                    subtitle = "Verify identity before opening isolated Vault Browser",
-                    onSuccess = { activity.openVaultBrowserOverlay(wallet, enableSessionOnSave) },
-                    onError = { msg -> activity.notifyUiToast(msg, isError = true) },
-                )
-            } else {
-                activity.runOnUiThread {
-                    activity.openVaultBrowserOverlay(wallet, enableSessionOnSave)
+            val isSealed = wallet.authMode == WalletAccount.AUTH_KEY && wallet.keyShredded
+            if (enableSessionOnSave && isSealed && !wallet.autoClaimEnabled) {
+                resumeSealedWallet(wallet)
+                return JSONObject().put("ok", true).toString()
+            }
+            activity.runOnUiThread {
+                if (WebViewProfileHelper.mayHoldVault(wallet)) {
+                    DeviceAuthHelper.authenticate(
+                        activity = activity,
+                        title = "Unlock ${wallet.name} Vault",
+                        subtitle = "Verify identity before opening isolated Vault Browser",
+                        onSuccess = { activity.openVaultBrowserOverlay(id, enableSessionOnSave) },
+                        onError = { msg -> activity.notifyUiToast(msg, isError = true) },
+                    )
+                } else {
+                    activity.openVaultBrowserOverlay(id, enableSessionOnSave)
                 }
             }
             JSONObject().put("ok", true).toString()
@@ -351,14 +357,13 @@ class AndroidBridge(
                     encryptedSecret = null,
                     encryptedPassword = null,
                     keyShredded = false,
+                    profileGen = cur.profileGen + 1,
                     scheduledClaimAtMs = 0L,
                     lastOutcome = "24/7 disabled & local key wiped",
                 )
             } ?: return errorJson("Wallet not found.")
 
-            activity.runOnUiThread {
-                WebViewProfileHelper.deleteWalletProfile(id)
-            }
+            eraseOldSignIn(wallet)
             scope.launch {
                 ClaimScheduler.scheduleNextAlarm(activity.applicationContext, store)
                 store.appendLog(wallet.name, "Disabled 24/7 & shredded local session/key")
@@ -384,10 +389,13 @@ class AndroidBridge(
             pushStateCallback()
             scope.launch {
                 try {
-                    val outcome = ServiceLocator.engine.runWalletCheck(id, force = true)
+                    val outcome = ServiceLocator.engine.runWalletCheck(
+                        walletId = id,
+                        force = true,
+                        onManualAttentionNeeded = ::notifyIfAway,
+                    )
                     ClaimScheduler.scheduleNextAlarm(activity.applicationContext, ServiceLocator.store)
-                    val isErr = outcome.status != "claimed" && outcome.status != "skipped_cooling"
-                    activity.notifyUiToast(outcome.message, isError = isErr)
+                    showOutcome(outcome)
                 } finally {
                     activeClaimWalletIds.remove(id)
                     pushStateCallback()
@@ -564,17 +572,14 @@ class AndroidBridge(
     @JavascriptInterface
     fun panicShredAll(): String {
         val runShred = {
-            val store = ServiceLocator.store
-            val walletIds = store.getWallets().map { it.id }
-            activity.runOnUiThread {
-                for (wid in walletIds) {
-                    WebViewProfileHelper.deleteWalletProfile(wid)
-                }
-                activity.scrubClipboardIfSensitive(force = true)
-            }
             runCatching { ClaimForegroundService.start(activity.applicationContext, ClaimForegroundService.ACTION_STOP) }
             ClaimScheduler.cancelAlarms(activity.applicationContext)
-            store.panicShredAll()
+            ServiceLocator.store.panicShredAll()
+            activity.runOnUiThread {
+                ServiceLocator.engine.stopOutdatedCheck()
+                WebViewProfileHelper.eraseEverything(activity.applicationContext)
+                activity.scrubClipboardIfSensitive(force = true)
+            }
             pushStateCallback()
             activity.notifyUiToast("All vaults, WebView profiles & Keystore keys shredded", isError = false)
         }
@@ -688,26 +693,70 @@ class AndroidBridge(
                 !it.encryptedSecret.isNullOrEmpty()
         }
         for (w in pending) {
-            provisionAndArmWallet(w.id)
+            if (w.id !in activeClaimWalletIds) provisionAndArmWallet(w.id)
         }
     }
 
-    private fun provisionAndArmWallet(walletId: String) {
-        if (!activeClaimWalletIds.add(walletId)) return
-        pushStateCallback()
+    /**
+     * 24/7 was paused, but the key is still sealed in the wallet's vault. Only Eclipse knows that vault's password, so there
+     * is nothing to sign in to: the check either opens the vault or says what is wrong.
+     */
+    private fun resumeSealedWallet(wallet: WalletAccount) {
+        val store = ServiceLocator.store
+        store.updateWallet(wallet.id) { it.copy(autoClaimEnabled = true, lastOutcome = "Checking the sealed vault…") }
+        turnOnWatcher()
+        store.appendLog(wallet.name, "Resuming 24/7 with the key sealed earlier")
+        activity.notifyUiToast("Resuming with the key sealed earlier — no sign-in needed", isError = false)
+        provisionAndArmWallet(wallet.id)
+    }
+
+    private fun turnOnWatcher() {
+        val store = ServiceLocator.store
+        val settings = store.getSettings()
+        if (!settings.watcherEnabled) store.saveSettings(settings.copy(watcherEnabled = true))
+    }
+
+    /** Runs a first check that proves that the key or Meteor sign-in just saved works. Not reachable from the page. */
+    fun provisionAndArmWallet(walletId: String) {
         scope.launch {
+            // An earlier check of this wallet may still be ending.
+            while (!activeClaimWalletIds.add(walletId)) delay(300L)
+            pushStateCallback()
             try {
                 runCatching {
                     ClaimForegroundService.start(activity.applicationContext, ClaimForegroundService.ACTION_START)
                 }
-                val outcome = ServiceLocator.engine.runWalletCheck(walletId, force = false, provisionOnly = true)
+                val outcome = ServiceLocator.engine.runWalletCheck(
+                    walletId = walletId,
+                    provisionOnly = true,
+                    onManualAttentionNeeded = ::notifyIfAway,
+                )
                 ClaimScheduler.scheduleNextAlarm(activity.applicationContext, ServiceLocator.store)
-                val isErr = outcome.status != "claimed" && outcome.status != "skipped_cooling"
-                activity.notifyUiToast(outcome.message, isError = isErr)
+                showOutcome(outcome)
             } finally {
                 activeClaimWalletIds.remove(walletId)
                 pushStateCallback()
             }
+        }
+    }
+
+    /** The user sees what came of a check that they started, unless they have left the app since. */
+    private fun notifyIfAway(wallet: WalletAccount, reason: String) {
+        if (activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
+        ClaimForegroundService.notifyAttention(activity.applicationContext, wallet, reason)
+    }
+
+    private fun showOutcome(outcome: EngineCheckOutcome) {
+        if (outcome.status == "stopped") return // by a change to the wallet, which has a message of its own
+        val isErr = outcome.status != "claimed" && outcome.status != "skipped_cooling"
+        activity.notifyUiToast(outcome.message, isError = isErr)
+    }
+
+    /** Call after the wallet was removed or moved to its next profile, see [WebViewProfileHelper.eraseOldProfiles]. */
+    private fun eraseOldSignIn(wallet: WalletAccount) {
+        activity.runOnUiThread {
+            ServiceLocator.engine.stopOutdatedCheck()
+            WebViewProfileHelper.eraseOldProfiles(activity.applicationContext, wallet, ServiceLocator.store.getWallets())
         }
     }
 

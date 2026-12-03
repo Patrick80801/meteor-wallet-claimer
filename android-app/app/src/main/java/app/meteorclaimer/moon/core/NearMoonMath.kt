@@ -20,8 +20,8 @@ object NearMoonMath {
 
     val DEFAULT_RPCS = listOf(
         "https://free.rpc.fastnear.com",
-        "https://rpc.mainnet.near.org",
-        "https://near.lava.build",
+        "https://near.drpc.org",
+        "https://rpc.mainnet.near.org", // slow: about 3 s per call, so it goes last
     )
 
     val DEFAULT_HOT_ASSETS = listOf(

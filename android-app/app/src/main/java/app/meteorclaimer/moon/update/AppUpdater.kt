@@ -21,6 +21,7 @@ import androidx.core.content.pm.PackageInfoCompat
 import app.meteorclaimer.moon.BuildConfig
 import app.meteorclaimer.moon.R
 import app.meteorclaimer.moon.core.ServiceLocator
+import app.meteorclaimer.moon.engine.ClaimEngine
 import app.meteorclaimer.moon.ui.MainActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -76,7 +77,6 @@ object AppUpdater {
     private const val MANUAL_MIN_INTERVAL_MS = 8_000L
     private const val MAX_FEED_BYTES = 2 * 1024 * 1024
     private const val MAX_APK_BYTES = 150L * 1024 * 1024
-    private const val CLAIM_WAIT_MS = 3 * 60_000L
     /** How long "installing" may go without any word from PackageInstaller before the user can retry. */
     private const val INSTALL_STALL_MS = 3 * 60_000L
 
@@ -422,7 +422,7 @@ object AppUpdater {
         if (!engine.isClaimInProgress()) return
         phase = "waiting"
         notifyListeners()
-        withTimeoutOrNull(CLAIM_WAIT_MS) {
+        withTimeoutOrNull(ClaimEngine.LONGEST_CHECK_MS) {
             while (engine.isClaimInProgress()) delay(1_500L)
         }
     }

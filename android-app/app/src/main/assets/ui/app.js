@@ -31,7 +31,7 @@ const PROTO_META = {
         emptyCta: 'Add Harvest Moon wallet',
         step1: 'Official Meteor',
         step2: 'Sign in once',
-        step3: 'Auto-saved',
+        step3: 'Save password',
         placeholder: 'name.near or name.tg',
     },
     hot: {
@@ -52,7 +52,7 @@ const PROTO_META = {
 const RPC_LABELS = {
     'https://free.rpc.fastnear.com': 'FastNEAR',
     'https://rpc.mainnet.near.org': 'Official NEAR',
-    'https://near.lava.build': 'Lava Network',
+    'https://near.drpc.org': 'dRPC',
 };
 
 const HOW_LABELS = {
@@ -1024,7 +1024,8 @@ function getWalletBadge(w, m) {
 
 function getWalletAlert(w) {
     if (w.claiming) {
-        return { cls: 'is-warn', text: w.keyShredded ? 'Checking vault on-device…' : 'Sealing & shredding key…' };
+        const importing = w.authMode === 'key' && !w.keyShredded;
+        return { cls: 'is-warn', text: importing ? 'Sealing & shredding key…' : 'Checking vault on-device…' };
     }
     const out = (w.lastOutcome || '').trim();
     if (!out) return null;
@@ -2070,6 +2071,12 @@ function syncInert() {
     const gate = $('universe-gate');
     if (gate) gate.inert = Boolean(top) || !state.gateOpen;
     document.querySelectorAll('.sheet-backdrop').forEach((el) => { el.inert = el !== top; });
+    // Name the page after the top layer. Android's WebView caches the page's child list for
+    // accessibility services and can keep the old list when `inert` is lifted, which left Switch
+    // Access with an empty screen after a sheet closed. Renaming the page drops the cached list.
+    const layer = top || (state.gateOpen ? gate : null);
+    const heading = layer?.querySelector('.sheet-title, .gate-title')?.textContent.trim();
+    document.title = heading ? `${heading} · Eclipse` : 'Eclipse';
 }
 
 /** Focus `el` if it can still take focus; returns whether it did. */
@@ -2225,7 +2232,11 @@ function openWalletMenu(w) {
     state.menuWalletId = w.id;
     setText($('menu-wallet-title'), w.name);
     setText($('menu-wallet-id'), w.accountId);
-    setClass($('menu-disable-auto'), 'hidden', !w.autoClaimEnabled);
+    // A wallet that Eclipse paused because of a problem is still signed in, so there is something to wipe. And 2.2.0 could
+    // leave a vault behind when it signed a wallet out. Wiping or a new key moves the wallet on from profile 0.
+    const mayHaveLeftover = w.profileGen === 0 && w.lastOutcome;
+    setClass($('menu-disable-auto'), 'hidden', !w.autoClaimEnabled && w.authMode === 'none' && !mayHaveLeftover);
+    setText($('menu-disable-label'), w.autoClaimEnabled ? 'Pause 24/7 & wipe key' : 'Wipe key & sign-in');
     openSheet('wallet-menu-sheet');
     haptic('light');
 }
@@ -2691,13 +2702,18 @@ function setupEvents() {
         closeWalletMenu();
         if (!w) return;
         const ok = await openActionSheet({
-            title: 'Pause 24/7 & wipe key?',
-            description: `Shreds ${w.name}'s local key and browser session. Live tracking continues.`,
+            title: w.autoClaimEnabled ? 'Pause 24/7 & wipe key?' : 'Wipe key & sign-in?',
+            description: `Erases ${w.name}'s key and Vault Browser from this phone, along with any account you keep only there. Live tracking continues.`,
             danger: true,
-            icon: 'i-pause',
-            confirmLabel: 'Pause & wipe',
+            icon: w.autoClaimEnabled ? 'i-pause' : 'i-trash',
+            confirmLabel: w.autoClaimEnabled ? 'Pause & wipe' : 'Wipe',
         });
-        if (ok !== null) handleBridgeResult(native()?.disableAutoClaim(JSON.stringify({ id: w.id })), '24/7 paused & key wiped');
+        if (ok !== null) {
+            handleBridgeResult(
+                native()?.disableAutoClaim(JSON.stringify({ id: w.id })),
+                w.autoClaimEnabled ? '24/7 paused & key wiped' : 'Key & sign-in wiped',
+            );
+        }
     });
     $('menu-remove').addEventListener('click', async () => {
         const w = state.wallets.find((x) => x.id === state.menuWalletId);
@@ -2705,7 +2721,7 @@ function setupEvents() {
         if (!w) return;
         const ok = await openActionSheet({
             title: 'Remove wallet?',
-            description: `Removes ${w.name} (${w.accountId}) and wipes its local session data.`,
+            description: `Removes ${w.name} (${w.accountId}) and erases its Vault Browser from this phone, along with any account you keep only there.`,
             danger: true,
             icon: 'i-trash',
             confirmLabel: 'Remove',

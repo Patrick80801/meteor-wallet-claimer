@@ -6,6 +6,9 @@ object MeteorAutomationJs {
     /**
      * Strictly verifies whether Vault Browser is genuinely signed in to Meteor Wallet
      * on a wallet route (excluding add_wallet setup/password pages) with a valid NEAR ID.
+     *
+     * Meteor shows its sign-in form on every route while the saved vault is locked, and keeps the account names in
+     * localStorage meanwhile. So the account names alone don't mean that anyone is signed in: see `locked`.
      */
     fun buildVerifySessionScript(): String = """
 (function() {
@@ -38,19 +41,37 @@ object MeteorAutomationJs {
             }
         } catch (e) {}
 
+        // Meteor can also keep a vault without a password. It opens such a vault by itself.
+        var noPassword = false;
+        try {
+            noPassword = (JSON.parse(localStorage.getItem('walletEncryption') || '{}') || {}).type === 'insecure_key';
+        } catch (e) {}
+
         var hasSetupUi = /Create a Password|Import an existing wallet|How would you like to import|The Choice is Yours/i.test(text);
         var onWalletRoute = host === 'wallet.meteorwallet.app' && path.indexOf('/wallet') === 0;
         var hasValidAccount = Boolean(selected || accounts.length > 0);
-        var loggedIn = Boolean(onWalletRoute && !hasSetupUi && hasValidAccount);
+
+        var pwInput = document.querySelector('input[placeholder="Enter Password"], input[type="password"]');
+        var hasUnlockBtn = Array.prototype.some.call(document.querySelectorAll('button'), function(b) {
+            return /^\s*Unlock\s*$/i.test(b.textContent || '');
+        });
+        var locked = Boolean(host === 'wallet.meteorwallet.app' && pwInput && pwInput.getClientRects().length > 0 &&
+            !document.querySelector('input[placeholder="Confirm Password"]') &&
+            (hasUnlockBtn || /Forgot password/i.test(text)));
+        // Before Meteor has drawn anything there is no form to see yet either.
+        var drawn = text.replace(/\s+/g, ' ').trim().length > 40;
+        var loggedIn = Boolean(onWalletRoute && !hasSetupUi && hasValidAccount && drawn && !locked);
 
         return JSON.stringify({
             loggedIn: loggedIn,
+            locked: locked,
+            noPassword: noPassword,
             accountId: selected || (accounts[0] || null),
             allAccounts: accounts,
             path: path
         });
     } catch (e) {
-        return JSON.stringify({ loggedIn: false, accountId: null, allAccounts: [], path: '' });
+        return JSON.stringify({ loggedIn: false, locked: false, noPassword: false, accountId: null, allAccounts: [], path: '' });
     }
 })();
     """.trimIndent()
@@ -210,6 +231,8 @@ object MeteorAutomationJs {
         var confirmInput = document.querySelector('input[placeholder="Confirm Password"]');
         var pwdInput = document.querySelector('input[placeholder="Enter Password"]');
         if (confirmInput && isVisible(confirmInput) && pwdInput) {
+            // Only an import may create a vault: an empty one would hide that the wallet's sign-in is gone.
+            if (!allowImport) return out('needs_setup', 'Wallet session not logged in');
             if (!password) return out('needs_password', 'Missing password for wallet vault');
             if ((pwdInput.value || '') !== password) setReactValue(pwdInput, password);
             if ((confirmInput.value || '') !== password) setReactValue(confirmInput, password);
@@ -233,16 +256,23 @@ object MeteorAutomationJs {
             return out('password_filled', 'Waiting for Continue button to enable');
         }
 
-        // 3. Check unlock screen
+        // 3. Check unlock screen. Its button can't be found while Meteor is busy checking a password, so the link counts too.
         var unlockBtn = findButton(/^\s*Unlock\s*$/i, false);
-        if (unlockBtn && pwdInput && isVisible(pwdInput)) {
-            if (window.__mcUnlockAt && Date.now() - window.__mcUnlockAt > 1200 && /incorrect|wrong|invalid password/i.test(text)) {
-                return out('unlock_rejected', 'Meteor rejected local vault password');
-            }
+        if (pwdInput && isVisible(pwdInput) && (unlockBtn || /Forgot password/i.test(text))) {
             if (!password) return out('unlock_needed_no_password', 'Wallet is locked');
+            var sinceUnlock = Date.now() - (window.__mcUnlockAt || 0);
+            // Meteor's own words for a wrong password. Every other problem has another heading, such as "Something went wrong".
+            var refused = /Password was incorrect|(?:incorrect|wrong|invalid)\s+password/i.test(text);
+            if (window.__mcUnlockAt && refused && !window.__mcRefusalCounted && sinceUnlock > 800) {
+                window.__mcRefusalCounted = true;
+                window.__mcRefusals = (window.__mcRefusals || 0) + 1;
+            }
+            if (window.__mcRefusals >= 2) return out('unlock_rejected', 'Meteor rejected the vault password twice');
             if ((pwdInput.value || '') !== password) setReactValue(pwdInput, password);
-            if (Date.now() - (window.__mcUnlockAt || 0) > 3500) {
+            // The message stays up for about 8 s. Wait it out, so that one refusal is never counted as two.
+            if (unlockBtn && sinceUnlock > (refused ? 10000 : 3500)) {
                 window.__mcUnlockAt = Date.now();
+                window.__mcRefusalCounted = false;
                 humanClick(unlockBtn);
                 return out('unlock_submitted', 'Submitted unlock password');
             }

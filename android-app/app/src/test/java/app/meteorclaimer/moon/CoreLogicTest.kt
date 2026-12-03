@@ -7,8 +7,12 @@ import app.meteorclaimer.moon.core.Jitter
 import app.meteorclaimer.moon.core.MoonScreenParser
 import app.meteorclaimer.moon.core.NearMoonMath
 import app.meteorclaimer.moon.core.SecurityAudit
+import app.meteorclaimer.moon.core.VaultStatus
 import app.meteorclaimer.moon.core.WalletAccount
+import app.meteorclaimer.moon.engine.ClaimEngine
 import app.meteorclaimer.moon.engine.HotAutomationJs
+import app.meteorclaimer.moon.engine.MeteorAutomationJs
+import app.meteorclaimer.moon.engine.WebViewProfileHelper
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -275,6 +279,135 @@ class CoreLogicTest {
 
         val unknown = HotScreenParser.judgeClaim(beforeScreen, HotScreenParser.parseHotScreen("Loading..."), null, null)
         assertEquals("unknown", unknown.state)
+    }
+
+    private fun chainStatus(lastHarvestedAtMs: Long, balance: Double = 12.0) = VaultStatus(
+        initialized = true,
+        balanceMoon = balance,
+        productionPerHourMoon = 0.06,
+        vaultLevel = 2,
+        labLevel = 1,
+        capacityMs = 7_200_000L,
+        lastHarvestedAtMs = lastHarvestedAtMs,
+        nextClaimAtMs = lastHarvestedAtMs + 7_200_000L,
+        remainingMs = 0L,
+        fillPercent = 100.0,
+        estimatedInStorageMoon = 0.12,
+        isReady = true,
+    )
+
+    @Test
+    fun hotClaimThatHasNotSettledOnChainIsNotAFailure() {
+        val now = 1_800_000_000_000L
+        val unsettled = chainStatus(lastHarvestedAtMs = now - 9_000_000L)
+        val before = HotScreenParser.parseHotScreen("In storage\n0.12\nHOT balance\n12\nFilled · 0.06 HOT/hour\nClaim HOT")
+        fun judge(screen: String, after: VaultStatus? = unsettled) =
+            HotScreenParser.judgeClaim(before, HotScreenParser.parseHotScreen(screen), unsettled, after, now)
+
+        // While the transaction is on its way, the chain still shows the old harvest time.
+        assertEquals("pending", judge("In storage\n0.12\nHOT balance\n12\nClaiming… · 0.06 HOT/hour").state)
+        assertEquals("pending", judge("In storage\n0.12\nHOT balance\n12\nClaiming\n…").state)
+        assertEquals("pending", judge("Claiming...").state)
+        assertEquals("unknown", judge("").state)
+        assertEquals("pending", judge("In storage\n0.12\nHOT balance\n12\nFilled\nClaiming…", after = null).state)
+
+        // HOT credits the claim first. The next one is then due when its screen says so, not when the old cycle ended.
+        val credited = judge("In storage\n0.000001\nHOT balance\n12.12\n2h 0m to fill · 0.06 HOT/hour")
+        assertEquals("verified", credited.state)
+        assertEquals(now + 7_200_000L, credited.nextClaimAtMs)
+
+        val settled = judge("Claiming…", after = chainStatus(lastHarvestedAtMs = now - 5_000L, balance = 12.12))
+        assertEquals("verified", settled.state)
+        assertEquals("rpc_timestamp", settled.how)
+
+        // Only HOT's own screen can say that a claim did not go through.
+        assertEquals("failed", judge("In storage\n0.12\nHOT balance\n12\nFilled · 0.06 HOT/hour\nClaim HOT").state)
+    }
+
+    @Test
+    fun eachClaimIsRecordedOnce() {
+        val (hot, moon) = WalletAccount.PROTOCOL_HOT to WalletAccount.PROTOCOL_MOON
+        assertTrue(ClaimEngine.isNewClaim(hot, previousHarvestMs = 1_000L, after = chainStatus(2_000L)))
+        // NEAR still shows the previous claim, or no node answers: the next sync records a HOT claim.
+        assertFalse(ClaimEngine.isNewClaim(hot, previousHarvestMs = 1_000L, after = chainStatus(1_000L)))
+        assertFalse(ClaimEngine.isNewClaim(hot, previousHarvestMs = 1_000L, after = null))
+        assertTrue(ClaimEngine.isNewClaim(moon, previousHarvestMs = 1_000L, after = null))
+        // The sync can't recognise a wallet's first claim.
+        assertTrue(ClaimEngine.isNewClaim(hot, previousHarvestMs = 0L, after = chainStatus(0L)))
+        assertTrue(ClaimEngine.isNewClaim(hot, previousHarvestMs = 0L, after = null))
+    }
+
+    @Test
+    fun waitingCheckEndsWhenNoLongerNeeded() {
+        fun wanted(wallet: WalletAccount, force: Boolean = false, provisionOnly: Boolean = false) =
+            ClaimEngine.isStillWanted(wallet, force, provisionOnly, nowMs = 10_000L)
+
+        val due = WalletAccount(
+            id = "a",
+            name = "A",
+            accountId = "a.near",
+            authMode = WalletAccount.AUTH_SESSION,
+            autoClaimEnabled = true,
+        )
+        assertTrue(wanted(due))
+        // Another check was quicker and has set the next time.
+        val justChecked = due.copy(scheduledClaimAtMs = 20_000L)
+        assertFalse(wanted(justChecked))
+        assertTrue(wanted(justChecked, force = true))
+        assertTrue(wanted(justChecked, provisionOnly = true))
+        // With 24/7 off there is only "Claim now", and that needs a sign-in.
+        val off = due.copy(autoClaimEnabled = false)
+        assertFalse(wanted(off))
+        assertFalse(wanted(off, provisionOnly = true))
+        assertTrue(wanted(off, force = true))
+        assertFalse(wanted(off.copy(authMode = WalletAccount.AUTH_NONE), force = true))
+    }
+
+    @Test
+    fun walletProfilesStartOverInANewGeneration() {
+        val id = "3f2a-b1"
+        assertEquals("wallet_3f2a-b1", WebViewProfileHelper.profileName(id, 0)) // as in 2.2.0, so sign-ins survive the update
+        assertEquals("wallet_3f2a-b1_g2", WebViewProfileHelper.profileName(id, 2))
+        assertEquals("wallet_a_b", WebViewProfileHelper.profileName("a/b", 0))
+
+        val existing = listOf("Default", "wallet_a", "wallet_a_g1", "wallet_b", "wallet_gone")
+        val wallets = listOf(
+            WalletAccount(id = "a", name = "A", accountId = "a.near", profileGen = 1),
+            WalletAccount(id = "b", name = "B", accountId = "b.near"),
+        )
+        fun stale(marked: Set<String>, alsoUnmarked: Boolean) =
+            WebViewProfileHelper.staleProfiles(existing, marked, wallets, alsoUnmarked)
+        // Leftovers of 2.2.0 carry no mark, so they go once, by comparing with the wallets.
+        assertEquals(listOf("wallet_a", "wallet_gone"), stale(emptySet(), alsoUnmarked = true))
+        // After that, only what the user had erased goes. The rest may be the vaults of a wallet list that got lost.
+        assertEquals(listOf("wallet_a"), stale(setOf("wallet_a", "Default"), alsoUnmarked = false))
+        // A profile in use stays, whatever was noted about it earlier.
+        assertEquals(emptyList<String>(), stale(setOf("wallet_b"), alsoUnmarked = false))
+    }
+
+    @Test
+    fun meteorScriptsTellLockedAndRefusedFromSignedIn() {
+        val verify = MeteorAutomationJs.buildVerifySessionScript()
+        assertTrue(verify.contains("locked: locked"))
+        assertTrue(verify.contains("noPassword: noPassword"))
+        assertTrue(verify.contains("&& drawn && !locked"))
+
+        val step = MeteorAutomationJs.buildStepScript(
+            password = "p",
+            secret = null,
+            accountId = "a.near",
+            isSeedPhrase = false,
+            allowImport = false,
+        )
+        assertTrue(step.contains("""/Password was incorrect|(?:incorrect|wrong|invalid)\s+password/i"""))
+        assertTrue(step.contains("window.__mcRefusals >= 2"))
+    }
+
+    @Test
+    fun defaultRpcNodesAreValidAndLeaveOutTheDiscontinuedOne() {
+        assertTrue(NearMoonMath.DEFAULT_RPCS.size >= 3)
+        for (url in NearMoonMath.DEFAULT_RPCS) assertEquals(url, NearMoonMath.validatePublicHttpsUrl(url))
+        assertFalse(NearMoonMath.DEFAULT_RPCS.any { it.contains("lava") })
     }
 
     @Test
