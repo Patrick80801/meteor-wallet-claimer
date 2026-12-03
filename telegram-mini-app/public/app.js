@@ -15,7 +15,7 @@ const REDUCED_MOTION = (() => {
 const RPC_LABELS = {
     'https://free.rpc.fastnear.com': 'FastNEAR',
     'https://rpc.mainnet.near.org': 'Official NEAR',
-    'https://near.lava.build': 'Lava Network',
+    'https://near.drpc.org': 'dRPC',
 };
 const SOURCE_LABELS = { rpc_sync: 'On-chain' };
 

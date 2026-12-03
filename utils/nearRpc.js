@@ -4,8 +4,8 @@ export const MOON_DECIMALS = 8;
 export const DEFAULT_CONTRACT_ID = 'aa-harvest-moon.near';
 export const DEFAULT_RPCS = [
     'https://free.rpc.fastnear.com',
-    'https://rpc.mainnet.near.org',
-    'https://near.lava.build',
+    'https://near.drpc.org',
+    'https://rpc.mainnet.near.org', // slow: about 3 s per call, so it goes last
 ];
 
 export const DEFAULT_VAULT_LEVELS = [
