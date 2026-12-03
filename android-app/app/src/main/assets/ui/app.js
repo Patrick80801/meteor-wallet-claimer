@@ -2071,6 +2071,12 @@ function syncInert() {
     const gate = $('universe-gate');
     if (gate) gate.inert = Boolean(top) || !state.gateOpen;
     document.querySelectorAll('.sheet-backdrop').forEach((el) => { el.inert = el !== top; });
+    // Name the page after the top layer. Android's WebView caches the page's child list for
+    // accessibility services and can keep the old list when `inert` is lifted, which left Switch
+    // Access with an empty screen after a sheet closed. Renaming the page drops the cached list.
+    const layer = top || (state.gateOpen ? gate : null);
+    const heading = layer?.querySelector('.sheet-title, .gate-title')?.textContent.trim();
+    document.title = heading ? `${heading} · Eclipse` : 'Eclipse';
 }
 
 /** Focus `el` if it can still take focus; returns whether it did. */
